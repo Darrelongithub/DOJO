@@ -1,72 +1,133 @@
+/**
+ * App shell and hash routing.
+ *
+ * The nav is the design's top bar, not a sidebar: the design screens all put navigation across the top and
+ * give the pitch the height. Routes are strings so `forge:<skill>` can carry its skill without a router.
+ */
+
 import { useEffect, useState } from 'react';
 import { Home } from './screens/Home.tsx';
+import { SkillMap } from './screens/SkillMap.tsx';
+import { ComboForge } from './screens/ComboForge.tsx';
+import { FreePitch } from './screens/FreePitch.tsx';
 import { PadLab } from './screens/PadLab.tsx';
 import { Controls } from './screens/Controls.tsx';
 import { Tuning } from './screens/Tuning.tsx';
+import { GapLedger, MissingScreen } from './screens/Placeholders.tsx';
+import { useServerHealth } from './screens/Placeholders.tsx';
 
-type ScreenId = 'home' | 'padlab' | 'controls' | 'tuning';
+const ROUTES = ['home', 'train', 'drill', 'film', 'ledger', 'padlab', 'controls', 'tuning', 'forge'] as const;
+type Route = (typeof ROUTES)[number];
 
-const SCREENS: { id: ScreenId; label: string }[] = [
-  { id: 'home', label: 'Home' },
-  { id: 'padlab', label: 'Pad Lab' },
-  { id: 'controls', label: 'Controls' },
-  { id: 'tuning', label: 'Tuning' },
-];
-
-/** Hash routing: no dependency, and a refresh keeps your place. */
-function useHashRoute(): [ScreenId, (id: string) => void] {
-  const read = (): ScreenId => {
-    const h = window.location.hash.replace('#', '');
-    return (SCREENS.find((s) => s.id === h)?.id ?? 'home') as ScreenId;
-  };
-  const [id, setId] = useState<ScreenId>(read);
-  useEffect(() => {
-    const on = (): void => setId(read());
-    window.addEventListener('hashchange', on);
-    return () => window.removeEventListener('hashchange', on);
-  }, []);
-  const go = (next: string): void => {
-    window.location.hash = next;
-    setId((SCREENS.find((s) => s.id === next)?.id ?? 'home') as ScreenId);
-  };
-  return [id, go];
+function parse(hash: string): { route: Route; arg: string } {
+  const raw = hash.replace(/^#\/?/, '');
+  const [head, ...rest] = raw.split(':');
+  const route = (ROUTES as readonly string[]).includes(head ?? '') ? (head as Route) : 'home';
+  return { route, arg: rest.join(':') };
 }
 
 export function App(): React.JSX.Element {
-  const [screen, go] = useHashRoute();
+  const [state, setState] = useState(() => parse(typeof window === 'undefined' ? '' : window.location.hash));
+
+  useEffect(() => {
+    const on = (): void => setState(parse(window.location.hash));
+    window.addEventListener('hashchange', on);
+    return () => window.removeEventListener('hashchange', on);
+  }, []);
+
+  const go = (next: string): void => {
+    window.location.hash = next;
+    setState(parse(next));
+    window.scrollTo(0, 0);
+  };
+
+  const { route, arg } = state;
+  const navItem = (id: string, label: string): React.JSX.Element => (
+    <button className="nav-item" aria-current={route === id ? 'page' : undefined} onClick={() => go(id)}>
+      {label}
+    </button>
+  );
 
   return (
     <div className="app">
-      <nav className="nav" aria-label="Main">
-        <div className="brand">
-          DO<span>JO</span>
+      <nav className="top-nav">
+        <button className="logo" onClick={() => go('home')} aria-label="DOJO home">
+          DOJO<span>.</span>
+        </button>
+        <div className="nav-items">
+          {navItem('home', 'Train')}
+          {navItem('train', 'Skill map')}
+          {navItem('drill', 'Empty pitch')}
+          {navItem('film', 'Film Room')}
+          {navItem('ledger', 'Gap ledger')}
+          {navItem('padlab', 'Pad Lab')}
+          {navItem('controls', 'Controls')}
+          {navItem('tuning', 'Tuning')}
         </div>
-        <div className="brand-sub">Football trainer</div>
-        {SCREENS.map((s) => (
-          <button
-            key={s.id}
-            className="nav-btn"
-            aria-current={screen === s.id ? 'page' : undefined}
-            onClick={() => go(s.id)}
-          >
-            <span className="dot" />
-            {s.label}
-          </button>
-        ))}
-        <div className="nav-foot">
-          Phase 1: input layer.
-          <br />
-          Keyboard fallback: WASD + J K L I.
-          <br />
-          Keys do not replace a pad. Plug it in.
-        </div>
+        <PadState />
       </nav>
       <main className="main">
-        {screen === 'home' && <Home go={go} />}
-        {screen === 'padlab' && <PadLab />}
-        {screen === 'controls' && <Controls />}
-        {screen === 'tuning' && <Tuning />}
+        {route === 'home' && <Home go={go} />}
+        {route === 'train' && <SkillMap go={(id) => go(id)} />}
+        {route === 'forge' && <ComboForge skillId={arg || 'finesseShot'} go={go} />}
+        {route === 'drill' && <FreePitch />}
+        {route === 'film' && (
+          <MissingScreen
+            title="Film Room"
+            go={go}
+            what="Your phone or capture card records the match; DOJO lines up the moments that matter, at 5 frames a second, next to the same moment in its own pitch."
+            needs={[
+              'A clip actually recorded on your PS4 and brought here, so the importer can be tested against a real file rather than a sample.',
+              'A frame-accurate seek check: 5 fps means one frame every 200 ms, and that has to be exact or the notes are nonsense.',
+              'An honest limit: the clip shows what happened, never which button you pressed.',
+            ]}
+            works={[
+              'The live pitch, the five-stage loop and the empty pitch all run now.',
+              'The match journal is not built, so nothing claims to have been checked yet.',
+            ]}
+          />
+        )}
+        {route === 'ledger' && <GapLedger />}
+        {route === 'padlab' && <PadLab />}
+        {route === 'controls' && <Controls />}
+        {route === 'tuning' && <Tuning />}
       </main>
+      <ServerBadge />
     </div>
   );
+}
+
+/** Pad state in the top bar: the design puts it there, and it is the first thing that goes wrong. */
+function PadState(): React.JSX.Element {
+  const [live, setLive] = useState(false);
+  useEffect(() => {
+    const update = (): void => {
+      const pads = navigator.getGamepads?.() ?? [];
+      setLive(Array.from(pads).some((p) => p && p.connected));
+    };
+    update();
+    window.addEventListener('gamepadconnected', update);
+    window.addEventListener('gamepaddisconnected', update);
+    const t = window.setInterval(update, 1500);
+    return () => {
+      window.removeEventListener('gamepadconnected', update);
+      window.removeEventListener('gamepaddisconnected', update);
+      window.clearInterval(t);
+    };
+  }, []);
+  return (
+    <div className="pad-state">
+      <span className={`dot ${live ? 'live' : 'wait'}`} />
+      {live ? 'Pad connected' : 'Press any button'}
+    </div>
+  );
+}
+
+/** The local coach server, stated plainly: it is optional and the app works without it. */
+function ServerBadge(): React.JSX.Element {
+  const h = useServerHealth();
+  if (!h.checked) return <span className="server-badge tiny">checking coach…</span>;
+  if (!h.ok) return <span className="server-badge tiny">coach server off · drills still work</span>;
+  const which = [h.groq && 'Groq', h.gemini && 'Gemini'].filter(Boolean).join(' + ');
+  return <span className="server-badge tiny">{which ? `coach: ${which} key found` : 'coach: no key · rules only'}</span>;
 }

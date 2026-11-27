@@ -77,6 +77,11 @@ export interface WorldState {
   score: [number, number];
   /** Bumped whenever score/pitch state changes discontinuously (reset). */
   epoch: number;
+  /**
+   * Set the moment a goal is scored, cleared by the drill or match when it restarts. Without this a
+   * ball resting over the line would score on every tick; with it, a goal counts exactly once.
+   */
+  awaitingRestart: boolean;
 }
 
 /** What a drill or a match wants the sim to do. */

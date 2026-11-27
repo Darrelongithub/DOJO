@@ -1,56 +1,73 @@
 # STATUS
 
-Updated: phase 1 complete, awaiting your pad test.
+Updated: 2026-11-27. Phase 2 (sim + feel) and phase 3a–3c (theme, five-stage loop, Combo Forge, screens)
+are built. **I am stopping here: phase 2 needs your five-minute feel test on the empty pitch, and phase 3
+needs you to walk one skill through all five stages.**
 
 ## What is built and verified
 
 | Thing | State | Evidence |
 |---|---|---|
-| Contracts (input, world, drill, coach, tuning, curriculum, controls, save) | frozen | `src/core/contracts/*`, manager-owned |
-| Gamepad source, standard mapping, triggers, d-pad, hotplug | done | `src/core/gamepad/{standardMapping,sources}.ts` |
-| Radial deadzone, rescaled, continuous at the edge | done | `math.ts:radialDeadzone` |
-| Buffer of 150 ms, press/release/hold length | done | `buffer.ts` + tests |
-| Flick / hold / rotate gestures with hysteresis and anti-zig-zag | done | `gestures.ts` + 8 tests |
-| Chord + sequence + modifier + double-tap recognition | done | `combos.ts` + 14 tests |
-| Context switch (Contain when defending, Ground pass when attacking) | done | `setContext`, tested through recognition |
-| Keyboard fallback (WASD + JKLI, numpad right stick) | done | `KeyboardSource` |
-| Fake pad for no-hardware demo | done | `FakePadSource`, Pad Lab “fake” button |
-| Pad Lab screen: live pad, checklist, trigger depth, reaction time, settings | done | `ui/screens/PadLab.tsx` |
-| Controls sheet, 106 actions, searchable, contested marked | done | `ui/screens/Controls.tsx` |
-| Tuning panel with 45 registry-driven numbers | done | `ui/screens/Tuning.tsx` |
-| `npm run verify` gate (typecheck, lint, 32 tests, build, secret scan) | green | see below |
-
-## Verified how
+| Contracts (11 files, manager-owned) | frozen | `src/core/contracts/*`, barrel exports every file |
+| Gamepad layer: standard mapping, deadzone, buffer, gestures, chords, sequences | done | `src/core/gamepad/*`, 40 tests |
+| FC 27 Classic preset, 184 rows, dated source, contested rows flagged | done | `src/data/controls/fc27Classic.ts`, `ui/screens/Controls.tsx` |
+| Pad Lab: live pad, checklist, trigger depth, reaction time, fake pad | done | `ui/screens/PadLab.tsx` |
+| Tuning panel, 45 numbers, persisted, reset per group | done | `ui/screens/Tuning.tsx` |
+| 120 Hz fixed step, render-only interpolation, injectable scheduler | done | `core/sim/loop.ts` + `tests/loop.test.ts` |
+| Player movement: accel/decel, turn cost by speed, sprint, shield, strafe, energy | done | `core/sim/player.ts`, `tests/sim.test.ts` |
+| Ball: rolling friction, air drag, Magnus curve, spin decay, bounce, height | done | `core/sim/ball.ts` |
+| Kick: power from hold at release, aim from stick, cone assist slider | done | `core/sim/kick.ts` |
+| AI: one anchor per role, closest presses, same `stepPlayer` as you | done | `core/sim/ai.ts` |
+| Live pitch renderer, broadcast camera, goal flash, fps/ticks/drops readout | done | `core/sim/render.ts`, `ui/usePitch.ts` |
+| Empty pitch screen (the phase-2 feel test) | done | `ui/screens/FreePitch.tsx` |
+| Five-stage loop: mastery rules, day qualification, demotion | done | `core/train/mastery.ts`, `tests/loop.test.ts` |
+| Combo Forge: watch, do (self-scoring), read, pressure, real game | done | `ui/screens/ComboForge.tsx` |
+| Skill catalogue: 5 authored skills with useWhen / leaveWhen / scenarios | done | `src/data/skills.ts` |
+| Skill map with per-stage reason, gap ledger, honest missing screens | done | `ui/screens/{SkillMap,Placeholders}.tsx` |
+| One theme file, tokens from the design screens, Barlow via one `@import` | done | `ui/theme.css`, imported in `main.tsx` |
+| `npm run verify` gate: typecheck, lint, **97 tests**, build, secret scan | green | see below |
 
 ```
-npm run typecheck   # strict, noUncheckedIndexedAccess
+npm run typecheck   # strict, noUncheckedIndexedAccess, + test tsconfig
 npm run lint        # eslint + typescript-eslint, no `any`
-npm run test        # 32 tests
-npm run build       # 372 kB js / 114 kB gzip
-npm run scan        # secret scan
+npm run test        # 97 tests, 6 files
+npm run build       # 440 kB js / 136 kB gzip
+npm run scan        # secret scan clean (46 tracked files)
 ```
 
-## What I could NOT verify
+## Bugs found and fixed this session (all had tests added)
 
-- **The real pad.** I have no DualShock 4 here. Standard mapping indices match the W3C spec and the
-  brief's table, and the fake/keyboard paths are tested, but "every input, combo and gesture registers
-  on the real pad" needs your hands. Tell me which of the sixteen buttons never lights.
-- **Vibration.** `vibrationActuator` is only present on some pads/browsers. The code degrades to
-  nothing; I could not confirm a DualShock on Chrome pulses.
-- **L3/R3 as buttons 10/11.** Correct per spec; some third-party pads report them elsewhere, which is
-  exactly what the remap wizard exists for (settings, phase 1 follow-up).
+1. **Every kick flew 27° wide.** `performKick` treated the aim as an offset from facing while every
+   caller passed an absolute direction. Shots missed the goal by construction; the assist was hiding it.
+2. **The ball was struck downward.** The vertical impulse was negative, so every struck ball went under
+   the turf, lost spin and gravity, and rolled. `strike` now lifts.
+3. **Goals were credited to the wrong team.** Goal detection tested only one end of the pitch, so a ball
+   in the far net read as an own goal, and the near net could never be scored.
+4. **A lone player had no player.** `createWorld({perSide: 0})` returned no humans, so the drill screens
+   had nothing to control. `humans` is now the floor.
+5. A ball resting over the line scored every tick (`awaitingRestart`).
 
-## Known limits, stated honestly
+## What I could NOT verify — your hands needed
 
-- The remap wizard for non-standard mappings is **not built yet**. A pad that does not report
-  `mapping === "standard"` will light the sticks but not the buttons.
-- Trigger-as-button threshold is 0.35 (`TRIGGER_DOWN_AT`). FC reacts to a pull, not a click; if it
-  feels late on your pad, that constant moves.
-- Recognition context defaults to “everything” in Pad Lab, so Cross shows both Ground pass and Contain.
-  Drills will narrow it.
+- **The real pad.** None here. Standard mapping + keyboard + fake pad are tested; "every button and combo
+  registers" needs you. Tell me which of the sixteen buttons never lights up.
+- **Vibration.** `vibrationActuator` is patchy; the code degrades silently and I could not confirm a
+  DualShock pulses on your Chrome.
+- **Feel.** I cannot feel a pad. That is the whole point of the phase-2 stop: if the empty pitch is not
+  fun for five minutes, the numbers in Tuning are wrong and I should hear that before building drills on
+  top of them.
+- **Film Room, match journal, placement test, difficulty ladder, belts, the coach.** Not built. The Film
+  Room screen says so and lists what it needs; it does not show fake clips.
+
+## Read this before you play
+
+- Keyboard fallback: WASD move, J ground pass, K shoot, L through ball, I lob, Shift sprint.
+- Kicks fire on **release**, because power is only known then. A tap is a pass; holding Circle for a
+  second is a shot.
+- If the pad is not detected, `dist/*` is the built app; the dev server is the one with hot reload.
 
 ## Next, per PLAN
 
-Phase 2: fixed 120 Hz loop, player movement with turn cost, ball as a body with spin and height,
-power-from-hold, and the empty pitch. I stop for your feel test when moving, passing and shooting stay
-fun for five minutes on an empty pitch.
+Phase 3d restyle is done for Home and the shell; Pad Lab, Controls and Tuning still carry phase-1
+layouts and should be re-skinned to the design. After your feel test: 3e the coach (local server, rules
+first, then keys), then phase 4 Film Room, 5 journal and belts.

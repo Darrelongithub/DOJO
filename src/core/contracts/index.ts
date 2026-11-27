@@ -6,3 +6,4 @@ export * from './tuning.ts';
 export * from './curriculum.ts';
 export * from './controls.ts';
 export * from './save.ts';
+export * from './loop.ts';

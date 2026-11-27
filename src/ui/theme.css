@@ -1,0 +1,684 @@
+@import url('https://fonts.googleapis.com/css2?family=Barlow:ital,wght@0,400;0,500;0,600;0,700;1,400&family=Barlow+Condensed:ital,wght@0,600;0,700;0,800;1,700;1,800&display=swap');
+/**
+ * The one theme file. Every screen imports this and nothing else defines colour, type or motion.
+ *
+ * Source of truth: DOJO.md section 12 and the screens in design/. Tokens match those screens exactly;
+ * the design files use inline styles, we use variables so a screen cannot drift.
+ */
+
+:root {
+  /* surfaces */
+  --ink: #07131c;
+  --turf: #0d2a2e;
+  --turf-2: #123539;
+  --line: #1b3a41;
+
+  /* text */
+  --chalk: #eaf2ec;
+  --muted: #9db4b5;
+  --muted-dim: #6d8486;
+
+  /* signals: exactly one accent for "next / needs attention" */
+  --flare: #ff6a1f;
+  --flare-soft: #ff8a4f;
+  --good: #6fe0a8;
+  --info: #7fb2ff;
+  --bad: #ff7b7b;
+  --lamp: #bfe8e0;
+
+  /* button glyph colours, from the design's prompt chips */
+  --btn-cross: #7fb2ff;
+  --btn-circle: #ff7b7b;
+  --btn-square: #f2c66d;
+  --btn-triangle: #6fe0a8;
+
+  /* type */
+  --font-text: Barlow, system-ui, -apple-system, sans-serif;
+  --font-head: 'Barlow Condensed', 'Arial Narrow', system-ui, sans-serif;
+  --font-num: 'Barlow Condensed', ui-monospace, monospace;
+
+  /* geometry */
+  --pad: 32px;
+  --page-pad: 36px 56px;
+  --hair: 1px solid var(--line);
+
+  /* motion: short, tied to input, never on the input path */
+  --t-snap: 90ms;
+  --t-fade: 180ms;
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+/* ---------------------------------------------------------------- fonts
+
+   Barlow and Barlow Condensed are SIL OFL 1.1 (see design/ provenance note). They are loaded from
+   the local machine first so the app works offline; the @import is the fallback for a fresh machine.
+   No font file is vendored into the repo, so nothing here ships a licence we have to track. */
+
+
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  background: var(--ink);
+  color: var(--chalk);
+  font-family: var(--font-text);
+  font-size: 17px;
+  line-height: 1.45;
+  -webkit-font-smoothing: antialiased;
+  overflow: hidden;
+}
+
+a {
+  color: var(--flare);
+  text-decoration: none;
+}
+a:hover {
+  color: var(--flare-soft);
+}
+
+button {
+  font-family: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+
+:focus-visible {
+  outline: 3px solid var(--info);
+  outline-offset: 3px;
+}
+
+/* ---------------------------------------------------------------- type scale */
+
+.h-hero {
+  font: italic 800 clamp(56px, 7.6vw, 112px) / 0.9 var(--font-head);
+  text-transform: uppercase;
+  letter-spacing: -0.5px;
+}
+
+.h-screen {
+  font: italic 800 clamp(40px, 5.2vw, 80px) / 1 var(--font-head);
+  text-transform: uppercase;
+}
+
+.h-section {
+  font: 700 clamp(24px, 2.4vw, 36px) / 1.1 var(--font-head);
+}
+
+.h-card {
+  font: 700 26px / 1.1 var(--font-head);
+}
+
+.num {
+  font: 700 clamp(32px, 3.6vw, 52px) / 1 var(--font-num);
+  font-variant-numeric: tabular-nums;
+}
+
+.num-sm {
+  font: 700 28px / 1 var(--font-num);
+  font-variant-numeric: tabular-nums;
+}
+
+.body {
+  font-size: 18px;
+  line-height: 1.5;
+}
+
+.muted {
+  color: var(--muted);
+}
+
+.tiny {
+  font-size: 15px;
+  color: var(--muted);
+}
+
+.label {
+  font: 600 13px / 1 var(--font-text);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.mono {
+  font-family: ui-monospace, 'SF Mono', Menlo, monospace;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------------------------------------------------------------- layout */
+
+.screen {
+  width: 100%;
+  height: 100%;
+  background: var(--ink);
+  color: var(--chalk);
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  position: relative;
+  overflow: hidden;
+}
+
+.screen-pad {
+  padding: var(--page-pad);
+  gap: 22px;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.col {
+  display: flex;
+  flex-direction: column;
+}
+
+.spread {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.grow {
+  flex-grow: 1;
+  min-height: 0;
+}
+
+.hairline {
+  border-top: var(--hair);
+}
+
+.panel {
+  background: var(--turf);
+}
+
+/* ---------------------------------------------------------------- nav */
+
+.top-nav {
+  display: flex;
+  align-items: center;
+  gap: 40px;
+  flex: 0 0 auto;
+}
+
+.logo {
+  font: italic 800 44px / 1 var(--font-head);
+  letter-spacing: 2px;
+}
+
+.logo span {
+  color: var(--flare);
+}
+
+.nav-items {
+  display: flex;
+  gap: 8px;
+  flex-grow: 1;
+}
+
+.nav-item {
+  min-height: 44px;
+  padding: 0 18px;
+  border-bottom: 3px solid transparent;
+  color: var(--muted);
+  font: 500 18px var(--font-text);
+}
+
+.nav-item:hover {
+  color: var(--chalk);
+}
+
+.nav-item[aria-current='page'] {
+  color: var(--chalk);
+  font-weight: 600;
+  border-bottom-color: var(--flare);
+}
+
+.pad-state {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 16px;
+  color: var(--muted);
+}
+
+.dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 5px;
+  background: var(--muted-dim);
+  flex: 0 0 auto;
+}
+
+.dot.live {
+  background: var(--good);
+}
+
+.dot.wait {
+  background: var(--flare);
+}
+
+/* ---------------------------------------------------------------- the action button */
+
+.action {
+  display: inline-flex;
+  align-items: center;
+  gap: 18px;
+  height: 84px;
+  padding: 0 44px 0 24px;
+  background: var(--chalk);
+  color: var(--ink);
+  font: italic 800 40px / 1 var(--font-head);
+  text-transform: uppercase;
+  transition: transform var(--t-snap) var(--ease);
+}
+
+.action:hover {
+  transform: translateX(3px);
+}
+
+.action:active {
+  transform: translateX(0);
+}
+
+.action.flare {
+  background: var(--flare);
+}
+
+.action:disabled {
+  background: var(--line);
+  color: var(--muted);
+  cursor: not-allowed;
+  transform: none;
+}
+
+/* ---------------------------------------------------------------- session blocks (home) */
+
+.blocks {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.block {
+  background: var(--turf);
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  text-align: left;
+}
+
+.block strong {
+  font: 700 28px / 1.1 var(--font-head);
+}
+
+.block span {
+  font-size: 15px;
+  color: var(--muted);
+}
+
+.block.next {
+  background: var(--flare);
+  color: var(--ink);
+}
+
+.block.next span {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.block:hover:not(.next) {
+  background: var(--turf-2);
+}
+
+/* ---------------------------------------------------------------- skill bars (home) */
+
+.skill-row {
+  display: grid;
+  grid-template-columns: 210px minmax(0, 1fr) 92px;
+  align-items: center;
+  gap: 16px;
+  height: 42px;
+  border-bottom: var(--hair);
+  text-align: left;
+  width: 100%;
+}
+
+.skill-row:hover {
+  background: rgba(234, 242, 236, 0.03);
+}
+
+.skill-track {
+  height: 10px;
+  background: var(--turf);
+  display: block;
+  position: relative;
+}
+
+.skill-fill {
+  display: block;
+  height: 10px;
+  transition: width var(--t-fade) var(--ease);
+}
+
+.skill-row .num-sm {
+  text-align: right;
+}
+
+/* ---------------------------------------------------------------- stage strip (combo forge) */
+
+.stages {
+  display: flex;
+  gap: 4px;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.stage {
+  padding: 10px 18px;
+  background: var(--turf);
+  color: var(--muted);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.stage.done {
+  color: var(--good);
+}
+
+.stage.now {
+  background: var(--flare);
+  color: var(--ink);
+}
+
+.stage.locked {
+  color: var(--muted-dim);
+}
+
+/* ---------------------------------------------------------------- prompt chips */
+
+.prompts {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  flex-wrap: wrap;
+}
+
+.chip {
+  min-width: 104px;
+  height: 72px;
+  padding: 0 18px;
+  border-radius: 18px;
+  background: var(--chalk);
+  color: var(--ink);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font: 700 40px / 1 var(--font-head);
+  transition: opacity var(--t-snap) var(--ease), transform var(--t-snap) var(--ease);
+}
+
+.chip.small {
+  height: 52px;
+  min-width: 74px;
+  font-size: 28px;
+  border-radius: 14px;
+}
+
+.chip.held {
+  background: var(--flare);
+  color: var(--ink);
+}
+
+.chip.pending {
+  opacity: 0.35;
+}
+
+.chip.flash {
+  transform: translateY(-2px);
+}
+
+.plus {
+  font: 700 44px / 1 var(--font-head);
+  color: var(--muted);
+}
+
+/* ---------------------------------------------------------------- gauges */
+
+.gauge {
+  position: relative;
+  height: 24px;
+  background: var(--turf);
+}
+
+.gauge-fill {
+  height: 24px;
+  background: var(--flare);
+}
+
+.gauge-zone {
+  position: absolute;
+  top: -4px;
+  height: 26px;
+  border: 3px solid var(--chalk);
+  pointer-events: none;
+}
+
+.gauge-mark {
+  position: absolute;
+  top: -6px;
+  width: 3px;
+  height: 30px;
+  background: var(--info);
+}
+
+/* ---------------------------------------------------------------- notes */
+
+.note {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  border-top: var(--hair);
+  padding-top: 18px;
+}
+
+.note-strong {
+  font: 700 26px / 1.1 var(--font-head);
+}
+
+.note-strong.good {
+  color: var(--good);
+}
+
+.note-strong.flare {
+  color: var(--flare);
+}
+
+.note-strong.bad {
+  color: var(--bad);
+}
+
+/* ---------------------------------------------------------------- table */
+
+.grid-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 16px;
+}
+
+.grid-table th {
+  text-align: left;
+  font: 600 12px / 1 var(--font-text);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--muted);
+  padding: 10px 12px;
+  border-bottom: var(--hair);
+}
+
+.grid-table td {
+  padding: 10px 12px;
+  border-bottom: var(--hair);
+  vertical-align: top;
+}
+
+.grid-table tr:hover td {
+  background: rgba(234, 242, 236, 0.03);
+}
+
+/* ---------------------------------------------------------------- misc */
+
+.flare-text {
+  color: var(--flare);
+}
+
+.good-text {
+  color: var(--good);
+}
+
+.bad-text {
+  color: var(--bad);
+}
+
+.badge {
+  display: inline-block;
+  font: 600 12px / 1 var(--font-text);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  padding: 4px 8px;
+  border: 1px solid var(--line);
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.badge.flare {
+  border-color: var(--flare);
+  color: var(--flare);
+}
+
+.badge.good {
+  border-color: var(--good);
+  color: var(--good);
+}
+
+.scroll-y {
+  overflow-y: auto;
+  min-height: 0;
+}
+
+.pitch-frame {
+  position: relative;
+  background: var(--turf);
+  overflow: hidden;
+}
+
+.pitch-frame canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.pitch-tag {
+  position: absolute;
+  left: 16px;
+  top: 14px;
+  font-size: 15px;
+  color: var(--muted);
+  pointer-events: none;
+}
+
+.floodlights {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+/* Reduced motion: remove every transition, never remove information. */
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
+    animation: none !important;
+  }
+}
+
+/* Motion tied to input, deliberately tiny. No easing curve longer than 180 ms. */
+@keyframes flare-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.55;
+  }
+}
+
+.pulse {
+  animation: flare-pulse 900ms ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pulse {
+    animation: none;
+  }
+}
+
+/* ---------------------------------------------------------------- shell
+
+   The design's top bar spans the page and the pitch takes the rest of the height. `.app` is a column
+   because a screen must never scroll horizontally; only the body of a screen scrolls, and only when
+   its content is a list. */
+
+.app {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  background: var(--ink);
+}
+
+.app > .top-nav {
+  flex: 0 0 auto;
+  padding: 18px 56px;
+  border-bottom: var(--hair);
+}
+
+.app > .main {
+  flex: 1 1 auto;
+  min-height: 0;
+  position: relative;
+}
+
+/* Home draws its own nav inside the floodlit block; when both exist the inner one is the only one. */
+.app > .top-nav + .main > .screen > .screen > .top-nav {
+  display: none;
+}
+
+.server-badge {
+  position: fixed;
+  right: 14px;
+  bottom: 10px;
+  color: var(--muted-dim);
+  pointer-events: none;
+  z-index: 20;
+}
+
+/* The skill bar: one bar per skill on Home, filling with real progress only. */
+.status-strip {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
