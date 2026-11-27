@@ -17,9 +17,18 @@ import { DEFAULT_SETTINGS, zSettings, type Settings } from '../core/contracts/in
 const TUNING_KEY = 'dojo.tuning.v1';
 const SETTINGS_KEY = 'dojo.settings.v1';
 
+const storage = (): Storage | null => {
+  try {
+    if (typeof globalThis.localStorage === 'undefined') return null;
+    return globalThis.localStorage;
+  } catch {
+    return null; // blocked by privacy settings
+  }
+};
+
 function read(key: string): unknown {
   try {
-    const raw = localStorage.getItem(key);
+    const raw = storage()?.getItem(key);
     return raw ? JSON.parse(raw) : null;
   } catch {
     return null;
@@ -28,7 +37,7 @@ function read(key: string): unknown {
 
 function write(key: string, value: unknown): void {
   try {
-    localStorage.setItem(key, JSON.stringify(value));
+    storage()?.setItem(key, JSON.stringify(value));
   } catch {
     // Quota or private mode: keep running in memory. Nothing here is worth crashing over.
   }

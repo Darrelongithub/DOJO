@@ -27,5 +27,5 @@ const server = createServer((req, res) => {
 });
 
 server.listen(PORT, '0.0.0.0', () => {
-  console.log(`DOJO server on http://0.0.0.0:${PORT} (groq=${Boolean(process.env.GROQ_API_KEY)}, gemini=${Boolean(process.env.GEMINI_API_KEY)})`);
+  console.warn(`DOJO server on http://0.0.0.0:${PORT} (groq=${Boolean(process.env.GROQ_API_KEY)}, gemini=${Boolean(process.env.GEMINI_API_KEY)})`);
 });
