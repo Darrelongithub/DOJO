@@ -29,7 +29,10 @@ describe('loop screens render', () => {
   it('renders the empty pitch without a canvas present', () => {
     const html = renderToString(createElement(FreePitch));
     expect(html).toContain('Empty pitch');
-    expect(html).toContain('Nothing struck yet');
+    // The feel test must not present itself as a drill: no target, no clock, no pass mark.
+    expect(html).toContain('No drill, no clock, no score');
+    expect(html).toContain('Power while held');
+    expect(html).toContain('strikes');
   });
 
   it('renders a gap ledger that admits what is missing', () => {

@@ -682,3 +682,116 @@ button {
   gap: 10px;
   flex-wrap: wrap;
 }
+
+/* ---------------------------------------------------------------- pitch screen
+
+   design/pitch-drill.html: the pitch is the whole frame and the interface floats on top of it. Used
+   by the empty pitch, where the only job is to feel the ball. */
+
+.pitch-screen {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  background: var(--turf);
+  overflow: hidden;
+}
+
+.pitch-screen > canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.pitch-title {
+  position: absolute;
+  left: 40px;
+  top: 30px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  pointer-events: none;
+  max-width: 520px;
+}
+
+.pitch-stats {
+  position: absolute;
+  right: 40px;
+  top: 30px;
+  display: flex;
+  gap: 34px;
+  text-align: right;
+  pointer-events: none;
+}
+
+.num-lg {
+  font: 700 52px / 1 var(--font-head);
+  font-variant-numeric: tabular-nums;
+}
+
+.verdict-card {
+  position: absolute;
+  right: 40px;
+  bottom: 190px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 14px 20px;
+  background: var(--chalk);
+  color: var(--ink);
+  min-width: 220px;
+}
+
+.verdict-card strong {
+  font: italic 800 38px / 1 var(--font-head);
+  text-transform: uppercase;
+}
+
+.verdict-card span {
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.pitch-footer {
+  position: absolute;
+  left: 40px;
+  right: 40px;
+  bottom: 26px;
+  display: flex;
+  align-items: flex-end;
+  gap: 34px;
+  pointer-events: none;
+}
+
+.pitch-footer button {
+  pointer-events: auto;
+}
+
+.power-block {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 420px;
+  margin: 0 auto;
+}
+
+.power-bar {
+  position: relative;
+  background: var(--turf-2);
+  overflow: visible;
+  border: 1px solid var(--line);
+}
+
+.power-fill {
+  position: absolute;
+  left: 0;
+  top: 0;
+  background: var(--flare);
+  transition: width 60ms linear;
+}
+
+.power-target {
+  position: absolute;
+  top: -3px;
+  border: 3px solid var(--chalk);
+  pointer-events: none;
+}

@@ -19,7 +19,7 @@ import { InputEngine } from '../core/gamepad/engine.ts';
 import { KeyboardSource, PadSource } from '../core/gamepad/sources.ts';
 import { FC27_CLASSIC } from '../data/controls/fc27Classic.ts';
 import { FixedLoop } from '../core/sim/loop.ts';
-import { renderFrame, type Camera } from '../core/sim/render.ts';
+import { followCamera, renderFrame, type Camera } from '../core/sim/render.ts';
 import { stepWorld, type StepResult } from '../core/sim/world.ts';
 import { tuningRef } from './store.ts';
 import { aimFromStick, kickKindFor, powerFromHold } from '../core/sim/kick.ts';
@@ -45,8 +45,11 @@ export interface UsePitchOptions {
   /** Called after each tick with the step result. */
   onStep?: (w: WorldState, r: StepResult, input: InputEngine) => void;
   onAction?: (a: PerformedAction) => void;
-  /** Camera; defaults to a broadcast side view centred on the ball. */
-  camera?: Camera;
+  /**
+   * Camera. A plain value is fixed; a function is called every frame, which is how a drill follows the
+   * ball without pushing state through React sixty times a second.
+   */
+  camera?: Camera | ((w: WorldState) => Camera);
   /** Extra drawing on top of the pitch, called every render. */
   overlay?: (ctx: CanvasRenderingContext2D, w: WorldState, vp: { width: number; height: number; dpr: number }) => void;
   /** Pause the loop without unmounting (used when a stage is not the 'live' one). */
@@ -121,13 +124,10 @@ export function usePitch(opts: UsePitchOptions): PitchApi {
         if (!w) return;
         const rect = canvas.getBoundingClientRect();
         const vp = { width: rect.width, height: rect.height, dpr: 1 };
-        const ball = w.ball.pos;
-        const cam = optsRef.current.camera ?? {
-          x: Math.min(96, Math.max(9, ball.x)),
-          y: ball.y * 0.35 + 34 * 0.65,
-          span: 62,
-          tilt: 0.55,
-        };
+        // Default: follow the ball down the pitch, fixed width, no vertical pan. A screen that wants
+        // something else passes its own camera; nothing silently zooms.
+        const c = optsRef.current.camera;
+        const cam = typeof c === 'function' ? c(w) : (c ?? followCamera({ x: w.ball.pos.x, y: 34 }, 62));
         renderFrame(ctx, w, vp, { cam, alpha, showLabels: true, humanId: w.players.find((p) => p.human)?.id });
         optsRef.current.overlay?.(ctx, w, vp);
       },

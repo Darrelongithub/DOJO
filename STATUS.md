@@ -37,6 +37,14 @@ npm run scan        # secret scan clean (46 tracked files)
 
 ## Bugs found and fixed this session (all had tests added)
 
+0. **The pitch rendered as a sliver in the bottom corner.** `project` lerped twice and clamped to the
+   viewport, so everything outside a narrow camera window piled onto the frame edge. Rebuilt: the view is
+   now down the pitch (your own end wide at the bottom, the far goal small at the top, exactly as
+   design/pitch-drill.html draws it), with a real integrated perspective and no clamping. `tests/render.test.ts`
+   pins the geometry: far end narrower than near, monotonic in depth, height drawn upward, and an
+   off-pitch point leaves the frame instead of sticking to it. Player marks were also redrawn (the old
+   facing line made every player look like a lollipop) and opponents no longer render as faint grey.
+
 1. **Every kick flew 27° wide.** `performKick` treated the aim as an offset from facing while every
    caller passed an absolute direction. Shots missed the goal by construction; the assist was hiding it.
 2. **The ball was struck downward.** The vertical impulse was negative, so every struck ball went under

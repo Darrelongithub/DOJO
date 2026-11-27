@@ -33,6 +33,7 @@ export function createPlayer(
   team: 0 | 1,
   pos: Vec2,
   human = false,
+  role?: PlayerState['role'],
 ): PlayerState {
   return {
     id,
@@ -49,6 +50,7 @@ export function createPlayer(
     sprinting: false,
     shielding: false,
     strafing: false,
+    role,
   };
 }
 

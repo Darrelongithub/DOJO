@@ -8,3 +8,4 @@ dist/
 coverage/
 .vite/
 *.tsbuildinfo
+.frame-preview.png

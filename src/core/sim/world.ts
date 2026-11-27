@@ -145,7 +145,11 @@ export function stepWorld(
   if (opts.aiEnabled) {
     for (const p of w.players) {
       if (p.human) continue;
-      const role = ROLES_BY_INDEX[Math.min(ROLES_BY_INDEX.length - 1, w.players.filter((x) => x.team === p.team).indexOf(p))] ?? 'mid';
+      // An explicit role wins: a drill can place a keeper and mean it. Otherwise the roster order decides.
+      const role =
+        p.role ??
+        (ROLES_BY_INDEX[Math.min(ROLES_BY_INDEX.length - 1, w.players.filter((x) => x.team === p.team).indexOf(p))] ??
+          'mid');
       const plan = planAi(
         p,
         role,

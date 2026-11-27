@@ -26,8 +26,10 @@ import { usePitch, intentFromInput } from '../usePitch.ts';
 import { GhostLine } from '../components/GhostLine.tsx';
 import { ScenarioPitch } from '../components/ScenarioPitch.tsx';
 import { PromptChips } from '../components/PromptChips.tsx';
+import { PowerBar } from '../components/PowerBar.tsx';
 import { FlashBanner } from '../components/FlashBanner.tsx';
 import { useKicking } from '../useKicking.ts';
+import { followCamera } from '../../core/sim/render.ts';
 import { useSkillLoop } from '../useSkillLoop.ts';
 import { SKILL_CATALOGUE, scenarioFor, type SkillEntry } from '../../data/skills.ts';
 
@@ -71,7 +73,9 @@ export function ComboForge({ skillId, go }: ComboForgeProps): React.JSX.Element 
     for (const d of e.demo.defenders ?? []) {
       w.players.push(createPlayer(100 + w.players.length, 1, d, false));
     }
-    w.players.push(createPlayer(150, 1, e.demo.keeper ?? { x: 101, y: 34 }, false));
+    // A keeper is a keeper, not a defender: the AI plans his role from the roster, and a
+    // keeper-role player stays on his line instead of pressing the ball out of his goal.
+    w.players.push(createPlayer(150, 1, e.demo.keeper ?? { x: 101, y: 34 }, false, 'keeper'));
     const human = w.players[0]!;
     human.control = 1;
     w.ball.lastTouch = 0;
@@ -90,6 +94,9 @@ export function ComboForge({ skillId, go }: ComboForgeProps): React.JSX.Element 
 
   const pitch = usePitch({
     init: initWorld,
+    // A drill wants to see the ball, not the whole stadium; the feel-test pitch keeps the wide view.
+    // Follow the ball along the pitch, keep the width fixed: a drill that pans vertically is nauseating.
+    camera: (w) => followCamera({ x: w.ball.pos.x, y: 34 }, 62),
     paused: active === 'read' || active === 'pressure' || active === 'realGame',
     intent: (w, engine): HumanIntent => {
       const base = intentFromInput(w, engine, tuningRef.current);
@@ -356,15 +363,15 @@ export function ComboForge({ skillId, go }: ComboForgeProps): React.JSX.Element 
     <div className="screen screen-pad" style={{ gap: 16 }}>
       {/* ------------------------------------------------------------ header */}
       <div className="spread" style={{ flex: '0 0 auto' }}>
-        <div className="row" style={{ gap: 12 }}>
+        <div className="row" style={{ gap: 10 }}>
           <button
             onClick={() => go('train')}
             aria-label="Back to training"
-            style={{ color: 'var(--muted)', font: '700 28px var(--font-head)', padding: '0 10px' }}
+            style={{ color: 'var(--muted)', font: '700 26px var(--font-head)', padding: '0 8px' }}
           >
             ←
           </button>
-          <div style={{ font: '700 32px/1 var(--font-head)' }}>
+          <div style={{ font: '700 30px/1 var(--font-head)' }}>
             Combo Forge <span className="muted">· Rep {rep + 1} of {entry.reps}</span>
           </div>
         </div>
@@ -414,6 +421,12 @@ export function ComboForge({ skillId, go }: ComboForgeProps): React.JSX.Element 
             <div className="pitch-frame" style={{ flexGrow: 1, minHeight: 0 }}>
               <canvas ref={pitch.canvasRef} aria-label="Live pitch" />
               <FlashBanner flash={pitch.flashText} />
+              {lastNote && (
+                <div className="verdict-card" style={{ bottom: 26, right: 26, minWidth: 260 }}>
+                  <strong style={{ color: lastGood ? undefined : 'var(--ink)' }}>{lastGood ? 'Clean' : 'Fix this'}</strong>
+                  <span style={{ fontWeight: 500 }}>{lastNote}</span>
+                </div>
+              )}
               <span className="pitch-tag">
                 {active === 'watch'
                   ? watchDone
@@ -427,20 +440,19 @@ export function ComboForge({ skillId, go }: ComboForgeProps): React.JSX.Element 
           )}
 
           {active === 'do' && (
-            <div className="row" style={{ gap: 10, flex: '0 0 auto' }}>
-              <div className="col" style={{ gap: 4, minWidth: 240, flexGrow: 1 }}>
-                <span className="tiny">Power while held</span>
-                <div className="gauge">
-                  <div className="gauge-fill" style={{ width: `${Math.round(kicking.preview * 100)}%` }} />
+            <div className="row" style={{ gap: 18, flex: '0 0 auto', alignItems: 'flex-end' }}>
+              <div className="power-block" style={{ flexGrow: 1, maxWidth: 520 }}>
+                <div className="spread tiny">
+                  <span>Power</span>
+                  <span>Target zone 45 to 60%</span>
                 </div>
+                <PowerBar value={kicking.preview} target={[0.45, 0.6]} height={28} />
               </div>
               <button className="badge" style={{ height: 40 }} onClick={resetBall}>
                 Reset ball
               </button>
-              <span className="tiny" style={{ minWidth: 230 }}>
-                {kicking.heldAction
-                  ? 'Release to strike. Power is set by how long you hold.'
-                  : 'The rep scores itself when the ball comes to rest.'}
+              <span className="tiny" style={{ minWidth: 220 }}>
+                {kicking.heldAction ? 'Release to strike.' : 'The rep scores itself when the ball rests.'}
               </span>
             </div>
           )}
@@ -502,19 +514,16 @@ export function ComboForge({ skillId, go }: ComboForgeProps): React.JSX.Element 
               ))}
             </h1>
 
-            {active !== 'watch' && (
-              <div className="prompts">
-                <PromptChips buttons={entry.buttons} held={pitch.frame?.buttons ?? null} />
-              </div>
-            )}
-
             {active === 'watch' && (
               <div className="col" style={{ gap: 12 }}>
+                <div className="prompts">
+                  <PromptChips buttons={entry.buttons} held={pitch.frame?.buttons ?? null} />
+                </div>
                 <div className="note">
                   <strong className="note-strong good">When to press</strong>
                   <span className="body">
                     Press {entry.buttons.length ? entry.buttons.map((b) => b.toUpperCase()).join(' + ') : 'the right stick'} as the ball
-                    rolls across you. The ghost line is the ideal ball path, not your run.
+                    rolls across you. The line on the pitch is the ideal ball path, not your run.
                   </span>
                 </div>
                 <GhostLine path={ghostPath} label="Ideal ball path" />

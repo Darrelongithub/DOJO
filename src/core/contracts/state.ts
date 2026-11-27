@@ -49,6 +49,12 @@ export interface PlayerState {
   sprinting: boolean;
   shielding: boolean;
   strafing: boolean;
+  /**
+   * Which job this player has. The AI plans from it, and the renderer and the drills read it to know who
+   * is the keeper. Added in phase 3 because a keeper pushed up the pitch with the outfielders made
+   * shooting practice meaningless: every shot went in.
+   */
+  role?: 'keeper' | 'centreBack' | 'fullBack' | 'holdingMid' | 'mid' | 'winger' | 'striker';
 }
 
 export interface Goal {
