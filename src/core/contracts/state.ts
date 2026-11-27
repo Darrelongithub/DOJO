@@ -55,6 +55,11 @@ export interface PlayerState {
    * shooting practice meaningless: every shot went in.
    */
   role?: 'keeper' | 'centreBack' | 'fullBack' | 'holdingMid' | 'mid' | 'winger' | 'striker';
+  /**
+   * Set for a moment when a keeper commits to a shot: 'reach' when the dive was on target, 'wrong' when
+   * he guessed. The renderer uses it to draw the dive, so a save is visible rather than mysterious.
+   */
+  diving?: 'reach' | 'wrong' | null;
 }
 
 export interface Goal {

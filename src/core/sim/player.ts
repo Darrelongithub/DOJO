@@ -51,6 +51,7 @@ export function createPlayer(
     shielding: false,
     strafing: false,
     role,
+    diving: null,
   };
 }
 
@@ -82,6 +83,8 @@ function desiredFacing(p: PlayerState, intent: MoveIntent): number {
 
 export function stepPlayer(p: PlayerState, intent: MoveIntent, dt: number, t: TuningValues): void {
   p.cooldown = Math.max(0, p.cooldown - dt);
+  // A dive is a commitment, not a state: it clears as soon as the cooldown does.
+  if (p.diving && p.cooldown <= 0) p.diving = null;
 
   // --- energy
   p.sprinting = intent.sprint && !intent.shield;

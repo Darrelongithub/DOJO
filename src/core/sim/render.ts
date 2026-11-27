@@ -325,6 +325,18 @@ function drawPlayer(
     ctx.stroke();
     ctx.globalAlpha = 1;
   }
+  // A dive: the keeper's mark stretches toward the ball's side, so a save is something you saw happen.
+  if (p.diving) {
+    const dir = p.diving === 'reach' ? 1 : -1;
+    ctx.save();
+    ctx.globalAlpha = 0.75;
+    ctx.strokeStyle = TOKENS.good;
+    ctx.lineWidth = 5;
+    ctx.beginPath();
+    ctx.ellipse(s.x + dir * r * 0.9, s.y, r * 1.5, r * 0.55, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+  }
   if (p.shielding) {
     ctx.strokeStyle = TOKENS.info;
     ctx.globalAlpha = 0.55;

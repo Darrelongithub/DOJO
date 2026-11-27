@@ -8,6 +8,7 @@ import type { LoopVerdict, SkillLoop, SkillsLoopMap, StageId } from '../core/con
 import { STAGES } from '../core/contracts/index.ts';
 import { currentStage, dayKey, demote, emptyStage, loopProgress, record, verdict } from '../core/train/mastery.ts';
 import { SKILL_CATALOGUE } from '../data/skills.ts';
+import { addAttempts } from '../core/storage/save.ts';
 
 const KEY = 'dojo.loops.v1';
 
@@ -94,6 +95,24 @@ export function useSkillLoop(): LoopApi {
   }, [loops]);
 
   const submit: LoopApi['submit'] = useCallback((r) => {
+    // Durable log first: if the page closes mid-rep, the rep still counts. IndexedDB access is optional,
+    // so a private window simply loses the log and keeps the session.
+    void addAttempts([
+      {
+        id: `${r.skill}-${r.stage}-${Date.now()}-${Math.floor(Math.random() * 1e6)}`,
+        drillId: r.skill,
+        at: Date.now(),
+        session: dayKey(Date.now()),
+        requested: r.stage,
+        recognised: r.chose ?? r.stage,
+        responseMs: r.responseMs,
+        score: r.score,
+        success: r.choiceCorrect !== false && r.execCorrect !== false,
+        metrics: { score: r.score },
+        inputs: [],
+        notes: r.feedback,
+      },
+    ]);
     setLoops((prev) => {
       const now = Date.now();
       const existing = prev[r.skill] ?? blankLoop(r.skill);

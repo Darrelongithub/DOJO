@@ -90,6 +90,8 @@ export const emptyIntent: HumanIntent = {
 
 export interface StepResult {
   goal: 0 | 1 | null;
+  /** Set when a keeper got a hand to it. Drills want this: "beat the keeper" needs to know he tried. */
+  saved?: boolean;
   kicked: ReturnType<typeof performKick> | null;
   bounced: boolean;
   /** Set when the human took the ball off an opponent. */
@@ -99,6 +101,16 @@ export interface StepResult {
 }
 
 const BALL_CONTROL_RADIUS = 1.35;
+
+/** A keeper is whoever holds the keeper role, or the last man back when no role is set. */
+function isKeeper(p: PlayerState, w: WorldState): boolean {
+  if (p.role === 'keeper') return true;
+  if (p.role) return false;
+  const mates = w.players.filter((m) => m.team === p.team);
+  const goalX = p.team === 0 ? 0 : PITCH.length;
+  const nearest = [...mates].sort((a, b) => Math.abs(a.pos.x - goalX) - Math.abs(b.pos.x - goalX))[0];
+  return nearest?.id === p.id;
+}
 
 /**
  * Advance the world by `dt` seconds (1/120 from the loop). `intent` is the human's resolved input,
@@ -116,7 +128,7 @@ export function stepWorld(
 
   const human = w.players.find((p) => p.human) ?? null;
   const owner = ballOwner(w, t);
-  const res: StepResult = { goal: null, kicked: null, bounced: false, tackleWon: false, turnover: false };
+  const res: StepResult = { goal: null, saved: false, kicked: null, bounced: false, tackleWon: false, turnover: false };
 
   // ---- human player
   if (human && intent) {
@@ -168,6 +180,41 @@ export function stepWorld(
           strike(w.ball, { power: 0.28, aim: Math.atan2(away.y / d, away.x / d), lift: 0.05, tuning: t, team: p.team, playerId: p.id });
           if (human && owner === human.team) res.turnover = true;
         }
+      }
+    }
+  }
+
+  // ---- keeper: dive at a shot that is going to pass close to him
+  if (opts.aiEnabled) {
+    for (const p of w.players) {
+      if (p.human || p.team === w.ball.lastTouch) continue;
+      if (!isKeeper(p, w)) continue;
+      if (p.cooldown > 0) continue;
+      const goalX = p.team === 0 ? 0 : PITCH.length;
+      const toBallX = Math.abs(w.ball.pos.x - goalX);
+      const speed = Math.hypot(w.ball.vel.x, w.ball.vel.y);
+      const headingAtGoal = Math.abs(w.ball.vel.x) > 1 && Math.sign(w.ball.vel.x) === Math.sign(goalX - w.ball.pos.x);
+      if (toBallX > 20 || speed < 9 || !headingAtGoal || w.ball.z > 2.4) continue;
+      // Where the ball will be when it reaches his line. That is where he dives, not where it is now.
+      const timeToLine = Math.max(0, toBallX) / Math.max(1, Math.abs(w.ball.vel.x));
+      const predictedY = w.ball.pos.y + w.ball.vel.y * timeToLine;
+      const reach = 3.1 + Math.min(1.2, speed / 30);
+      const canReach = Math.abs(predictedY - p.pos.y) < reach && w.ball.z < 2.1;
+      p.cooldown = 0.9;
+      p.diving = canReach ? 'reach' : 'wrong';
+      if (canReach) {
+        // A save is a deflection, not a catch: the ball goes wide rather than dying at his feet.
+        const away = { x: w.ball.pos.x - goalX, y: predictedY - 34 };
+        const d = Math.max(0.01, Math.hypot(away.x, away.y));
+        strike(w.ball, {
+          power: 0.34,
+          aim: Math.atan2(away.y / d, away.x / d),
+          lift: 0.18,
+          tuning: t,
+          team: p.team,
+          playerId: p.id,
+        });
+        res.saved = true;
       }
     }
   }

@@ -14,9 +14,11 @@ import { PadLab } from './screens/PadLab.tsx';
 import { Controls } from './screens/Controls.tsx';
 import { Tuning } from './screens/Tuning.tsx';
 import { GapLedger, MissingScreen } from './screens/Placeholders.tsx';
+import { Coach } from './screens/Coach.tsx';
+import { DataScreen } from './screens/Data.tsx';
 import { useServerHealth } from './screens/Placeholders.tsx';
 
-const ROUTES = ['home', 'train', 'drill', 'film', 'ledger', 'padlab', 'controls', 'tuning', 'forge'] as const;
+const ROUTES = ['home', 'train', 'drill', 'film', 'ledger', 'padlab', 'controls', 'tuning', 'forge', 'coach', 'data'] as const;
 type Route = (typeof ROUTES)[number];
 
 function parse(hash: string): { route: Route; arg: string } {
@@ -57,18 +59,22 @@ export function App(): React.JSX.Element {
         <div className="nav-items">
           {navItem('home', 'Train')}
           {navItem('train', 'Skill map')}
+          {navItem('coach', 'Coach')}
           {navItem('drill', 'Empty pitch')}
           {navItem('film', 'Film Room')}
           {navItem('ledger', 'Gap ledger')}
           {navItem('padlab', 'Pad Lab')}
           {navItem('controls', 'Controls')}
           {navItem('tuning', 'Tuning')}
+          {navItem('data', 'Data')}
         </div>
         <PadState />
       </nav>
       <main className="main">
         {route === 'home' && <Home go={go} />}
         {route === 'train' && <SkillMap go={(id) => go(id)} />}
+        {route === 'coach' && <Coach go={go} />}
+        {route === 'data' && <DataScreen />}
         {route === 'forge' && <ComboForge skillId={arg || 'finesseShot'} go={go} />}
         {route === 'drill' && <FreePitch />}
         {route === 'film' && (

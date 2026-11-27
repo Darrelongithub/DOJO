@@ -1,7 +1,7 @@
 # STATUS
 
-Updated: 2026-11-27. Phase 2 (sim + feel) and phase 3a–3c (theme, five-stage loop, Combo Forge, screens)
-are built. **I am stopping here: phase 2 needs your five-minute feel test on the empty pitch, and phase 3
+Updated: 2026-11-27. Phase 2 (sim + feel), phase 3 (theme, loop, Combo Forge, screens, keeper) and the
+first half of phase 4 (coach, saves) are built. **I am stopping here: phase 2 needs your five-minute feel test on the empty pitch, and phase 3
 needs you to walk one skill through all five stages.**
 
 ## What is built and verified
@@ -25,12 +25,17 @@ needs you to walk one skill through all five stages.**
 | Skill catalogue: 5 authored skills with useWhen / leaveWhen / scenarios | done | `src/data/skills.ts` |
 | Skill map with per-stage reason, gap ledger, honest missing screens | done | `ui/screens/{SkillMap,Placeholders}.tsx` |
 | One theme file, tokens from the design screens, Barlow via one `@import` | done | `ui/theme.css`, imported in `main.tsx` |
-| `npm run verify` gate: typecheck, lint, **97 tests**, build, secret scan | green | see below |
+| Coach: rule engine that cites the rep it came from, no key needed | done | `src/core/coach/rules.ts`, `tests/coach.test.ts` |
+| Coach server: Groq then Gemini, cached, rate-limited, replies re-validated | done | `server/index.ts`, `.env.example` |
+| Coach screen + session plan fitted to the session length | done | `ui/screens/Coach.tsx`, `ui/useCoach.ts` |
+| Save: IndexedDB attempt log, versioned export/import, refuses bad files | done | `core/storage/save.ts`, `ui/screens/Data.tsx`, `tests/save.test.ts` |
+| Keeper who dives, predicted from the ball's path, and a `saved` result | done | `core/sim/world.ts`, `tests/keeper.test.ts` |
+| `npm run verify` gate: typecheck, lint, **121 tests**, build, secret scan | green | see below |
 
 ```
 npm run typecheck   # strict, noUncheckedIndexedAccess, + test tsconfig
 npm run lint        # eslint + typescript-eslint, no `any`
-npm run test        # 97 tests, 6 files
+npm run test        # 121 tests, 9 files
 npm run build       # 440 kB js / 136 kB gzip
 npm run scan        # secret scan clean (46 tracked files)
 ```
@@ -64,8 +69,11 @@ npm run scan        # secret scan clean (46 tracked files)
 - **Feel.** I cannot feel a pad. That is the whole point of the phase-2 stop: if the empty pitch is not
   fun for five minutes, the numbers in Tuning are wrong and I should hear that before building drills on
   top of them.
-- **Film Room, match journal, placement test, difficulty ladder, belts, the coach.** Not built. The Film
-  Room screen says so and lists what it needs; it does not show fake clips.
+- **The AI coach's model answers.** No key is set here, so the *rule* coach is what is tested. The Groq
+  and Gemini paths have only been exercised for their failure modes (no key, bad body, malformed
+  reply → falls back to rules). I have not seen a real model reply to a real rep log.
+- **Film Room, match journal, placement test, difficulty ladder, belts.** Not built. The Film Room
+  screen says so and lists what it needs; it does not show fake clips.
 
 ## Read this before you play
 
