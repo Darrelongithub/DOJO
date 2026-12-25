@@ -4,6 +4,7 @@ import '@fontsource/barlow-condensed/latin-800.css';
 import './style.css';
 import { median } from './coach/mastery';
 import { AttemptStore } from './coach/store';
+import { ProgressStore } from './coach/progress';
 import { parseSettings, SettingsStore } from './config/settings';
 import type { ActionDef, Context, InputEvent } from './contracts/input';
 import { perform, rotateStick } from './input/script';
@@ -15,15 +16,30 @@ import { BUTTON_NAMES, glyph, prompt } from './ui/glyphs';
 import { PadNav } from './ui/nav';
 import { PadView } from './ui/padview';
 import { download, PitchScreen } from './ui/pitch';
+import { CoachScreen } from './ui/coach';
+import { DrillScreen } from './ui/drills';
+import type { PlayHost } from './ui/flow';
+import { insight } from './ui/insight';
+import { MatchScreen } from './ui/matches';
+import { progressScreen } from './ui/progress';
+import { QuizScreen } from './ui/quizzes';
+import { RealScreen } from './ui/real';
+import { stepName, todayScreen } from './ui/today';
+import type { Step, TodayHost } from './ui/today';
+import { drillById } from './config/drills';
+import type { Attempt } from './contracts/attempt';
+import type { SKILL_AREAS } from './contracts/drill';
 import { Sound } from './ui/sound';
 import { moveById } from './config/moves';
 import { TrainScreen } from './ui/train';
 import { ReactionTest } from './ui/reaction';
 import { openWizard } from './ui/wizard';
 
-interface Backup { dojo?: unknown; settings?: unknown; attempts?: unknown }
-type Tab = 'train' | 'pitch' | 'live' | 'checklist' | 'reactions' | 'settings';
-const TABS: [Tab, string][] = [['train', 'Train'], ['pitch', 'Pitch'], ['live', 'Pad'], ['checklist', 'Checklist'], ['reactions', 'Reactions'], ['settings', 'Settings']];
+interface Backup { dojo?: unknown; settings?: unknown; attempts?: unknown; progress?: unknown }
+type Tab = 'today' | 'train' | 'drills' | 'quiz' | 'match' | 'real' | 'coach' | 'progress' | 'pitch' | 'live' | 'checklist' | 'reactions' | 'settings';
+const TABS: [Tab, string][] = [['today', 'Today'], ['train', 'Hands'], ['drills', 'Drills'], ['quiz', 'Decide'], ['match', 'Match'], ['real', 'Real game'], ['coach', 'Coach'], ['progress', 'Progress'], ['pitch', 'Pitch'], ['live', 'Pad'], ['settings', 'Settings']];
+/** Three screens that share the Pad tab. */
+const PAD_TABS: [Tab, string][] = [['live', 'Live view'], ['checklist', 'Checklist'], ['reactions', 'Reactions']];
 
 const root = document.querySelector<HTMLElement>('#app');
 if (!root) throw new Error('Missing #app');
@@ -31,11 +47,11 @@ let storage: Pick<Storage, 'getItem' | 'setItem'>;
 try { storage = window.localStorage; } catch { storage = { getItem: () => null, setItem: () => { throw new Error('blocked'); } }; }
 const store = new SettingsStore(storage);
 const session = new InputSession(store, new URLSearchParams(location.search).get('pad') === 'fake');
-const attempts = await AttemptStore.open();
+const [attempts, progress] = await Promise.all([AttemptStore.open(), ProgressStore.open()]);
 const sound = new Sound();
 const view = new PadView();
 const reaction = new ReactionTest();
-let tab: Tab = 'train';
+let tab: Tab = 'today';
 let onFrame: (() => void) | null = null;
 let closeWizard: (() => void) | null = null;
 let checkDirty = false;
@@ -51,12 +67,13 @@ function nameOf(id: string): string { return actionById(id)?.name ?? moveById.ge
 
 // ---------- frame ----------
 const status = h('p', { class: 'status', role: 'status' });
-const tabs = h('nav', { 'aria-label': 'Sections' }, ...TABS.map(([id, name]) => h('button', { class: 'tab', 'data-tab': id, click: () => { show(id); } }, name)));
+const tabs = h('nav', { 'aria-label': 'Sections' }, ...TABS.map(([id, name]) => h('button', { class: 'tab', 'data-tab': id, click: () => { stopPlay(); show(id); } }, name)));
+const padTabs = h('nav', { class: 'subnav', 'aria-label': 'Pad screens', hidden: true }, ...PAD_TABS.map(([id, name]) => h('button', { class: 'tab', 'data-sub': id, click: () => { show(id); } }, name)));
 const main = h('main');
 const hint = h('p', { class: 'hint' });
 const toastEl = h('p', { class: 'toast', role: 'alert', hidden: true });
 const gate = h('div', { class: 'overlay gate' });
-root.append(h('header', {}, h('h1', {}, 'DOJO'), tabs, status), main, h('footer', {}, hint), gate, toastEl);
+root.append(h('header', {}, h('h1', {}, 'DOJO'), tabs, padTabs, status), main, h('footer', {}, hint), gate, toastEl);
 
 let toastTimer = 0;
 function toast(text: string): void {
@@ -74,11 +91,79 @@ function drawHint(): void {
 
 // ---------- screens ----------
 const pitch = new PitchScreen({ store, session, save: (tuning) => { save({ tuning }); }, toast, nameOf, redrawn: () => { nav.ensureFocus(); } }, sound);
-const train = new TrainScreen({
-  store, session, attempts, sound, nameOf, toast, redrawn: () => { nav.ensureFocus(); },
+let toldUnsaved = false;
+const host: PlayHost = {
+  store, session, attempts, progress, sound, nameOf, toast, flow: null, redrawn: () => { nav.ensureFocus(); },
   leaveMenus: () => { if (nav.on) nav.toggle(false); if (document.activeElement instanceof HTMLElement) document.activeElement.blur(); },
-});
+  record: (a: Attempt) => {
+    void attempts.add(a).then(() => {
+      if (attempts.saved || toldUnsaved) return;
+      toldUnsaved = true;
+      toast('Chrome is blocking storage, so this training will not be saved.');
+    });
+  },
+};
+const train = new TrainScreen(host);
+const drills = new DrillScreen(host);
+const quiz = new QuizScreen(host, () => { quizHome(); });
+const matches = new MatchScreen(host);
+const today: TodayHost = Object.assign(host, { run: runPlan, open: (t: 'real') => { show(t); }, insight: () => insight(host) });
+const coachHost = Object.assign(today, { play: (d: Parameters<DrillScreen['start']>[0]) => { endFlow(); show('drills'); drills.start(d); } });
+const coach = new CoachScreen(coachHost);
+const real = new RealScreen(coachHost);
+
+// ---------- training plans ----------
+let plan: { steps: Step[]; at: number; what: string } | null = null;
+function endFlow(): void { plan = null; host.flow = null; }
+function runPlan(steps: Step[], what: string): void { plan = { steps, at: -1, what }; nextStep(); }
+function nextStep(): void {
+  if (!plan) return;
+  plan.at++;
+  const s = plan.steps[plan.at];
+  if (!s) { finishPlan(); return; }
+  const after = plan.steps[plan.at + 1];
+  host.flow = {
+    label: after ? `Next: ${stepName(after)}` : 'Finish', next: nextStep,
+    stop: () => { const placing = plan?.what === 'placement' && plan.at > 0; endFlow(); if (placing) void progress.update({ placed: true }); show('today'); },
+  };
+  play(s);
+}
+/** One drill per area that shows most about it. */
+const PLACE: Partial<Record<(typeof SKILL_AREAS)[number], string>> = { 'first-touch': 'touch-gates', passing: 'pass-rondo', dribbling: 'drib-one', finishing: 'fin-box', crossing: 'cross-cutback', defending: 'def-tackle', 'keeper-penalties': 'keep-pens', 'set-pieces': 'set-free' };
+function play(s: Step): void {
+  switch (s.kind) {
+    case 'hands': show('train', true); train.begin(main, s.side, s.drill); return;
+    case 'drill': { const d = drillById.get(s.id); show('drills', true); if (d) drills.start(d); return; }
+    case 'quiz': show('quiz', true); quiz.start(main, s.quiz); return;
+    case 'situation': show('match', true); matches.situation(s.id); return;
+    case 'place': {
+      if (s.area === 'pad-fluency') { show('train', true); train.begin(main, 'attack', 'combos'); return; }
+      if (s.area === 'decisions' || s.area === 'tactics') { show('quiz', true); quiz.start(main, s.area === 'decisions' ? 'decide' : 'tactics', true); return; }
+      if (s.area === 'composure') { show('match', true); matches.situation('comp-after', true); return; }
+      const d = drillById.get(PLACE[s.area] ?? ''); show('drills', true); if (d) drills.start(d, true);
+    }
+  }
+}
+function finishPlan(): void {
+  const done = plan;
+  endFlow();
+  if (done?.what === 'placement') void progress.update({ placed: true });
+  show('today');
+  toast(done?.what === 'placement' ? 'Placed. Drills now start at your level.' : 'Session done.');
+}
+
+function quizHome(): void {
+  quiz.leave();
+  const i = insight(host);
+  const card = (kind: 'decide' | 'tactics', name: string, text: string): HTMLElement => { const a = i.areas.get(kind === 'decide' ? 'decisions' : 'tactics')?.units[0]; return h('section', { class: 'side' }, h('h2', {}, name), h('p', {}, text), h('p', { class: 'dim num' }, a?.tries ? `Level ${a.level}. ${Math.round((a.recent ?? 0) * 100)}% right lately.` : 'Not played yet.'), h('button', { class: 'primary', 'data-quiz': kind, click: () => { quiz.start(main, kind); } }, 'Start')); };
+  main.replaceChildren(h('div', { class: 'maps even' }, card('decide', 'What now?', 'The match freezes. Four options, one for each face button, and the clock runs. Then you play it out.'), card('tactics', 'Tactics', 'Set your team with the D-pad, exactly as in the game, and say what beats what.')));
+  nav.ensureFocus();
+}
+function playing(): { onEvent(e: InputEvent): void; onSample(t: number): void } | null { return tab === 'train' ? train : tab === 'drills' ? drills : tab === 'quiz' ? quiz : tab === 'match' ? matches : null; }
 const halted = (): boolean => nav.on || !gate.hidden || closeWizard !== null;
+function drillsScreen(): void { drills.mount(main); onFrame = () => { drills.frame(halted()); }; }
+function quizScreen(): void { quiz.mount(main); onFrame = () => { quiz.frame(halted()); }; }
+function matchScreen(): void { matches.mount(main); onFrame = () => { matches.frame(halted()); }; }
 function trainScreen(): void { train.mount(main); onFrame = () => { train.frame(halted()); }; }
 function pitchScreen(): void {
   if (session.engine.context !== 'attack') session.setContext('attack');
@@ -288,6 +373,7 @@ function settingsScreen(): void {
       try { raw = JSON.parse(text) as Backup | null; } catch { /* handled below */ }
       if (raw?.dojo !== 1) { toast('That is not a DOJO backup.'); return; }
       const r = await attempts.merge(raw.attempts);
+      await progress.restore(raw.progress);
       save(parseSettings(JSON.stringify(raw.settings ?? {})));
       checklist.done.clear(); for (const x of store.value.checked) checklist.done.add(x);
       pitch.reload(); session.refresh(); show('settings');
@@ -295,6 +381,8 @@ function settingsScreen(): void {
     });
     backup.value = '';
   } });
+
+  const camera = h('select', { id: 'camera', change: () => { save({ camera: camera.value === 'above' ? 'above' : 'side' }); } }, h('option', { value: 'side', selected: store.value.camera === 'side' }, 'From the side, like the game'), h('option', { value: 'above', selected: store.value.camera === 'above' }, 'From above'));
 
   const pad = session.pad;
   const mapped = pad ? pad.id in store.value.mappings : false;
@@ -313,22 +401,30 @@ function settingsScreen(): void {
       h('p', { class: 'dim' }, 'Your game uses different buttons? Export this, edit the file, import it back.'),
       h('div', { class: 'row' }, h('button', { click: exportPreset }, 'Export'), h('button', { click: () => { file.click(); } }, 'Import'), file)),
     h('section', {}, h('h2', {}, 'Training'), h('div', { class: 'row' }, h('label', { for: 'speed' }, 'Target time'), speed, speedOut),
-      h('p', { class: 'dim' }, 'For a plain button. Combos get a bit more.')),
+      h('p', { class: 'dim' }, 'For a plain button. Combos get a bit more.'),
+      h('div', { class: 'row' }, h('label', { for: 'camera' }, 'Camera'), camera)),
     h('section', {}, h('h2', {}, 'Your progress'), h('p', { class: 'dim' }, `${attempts.list.length} reps saved in this browser. Clearing its data deletes them, so back up now and then.`),
-      h('div', { class: 'row' }, h('button', { click: () => { download('dojo-backup.json', { dojo: 1, settings: store.value, attempts: attempts.list }); } }, 'Back up'), h('button', { click: () => { backup.click(); } }, 'Restore'), backup)),
+      h('div', { class: 'row' }, h('button', { click: () => { download('dojo-backup.json', { dojo: 1, settings: store.value, attempts: attempts.list, progress: progress.value }); } }, 'Back up'), h('button', { click: () => { backup.click(); } }, 'Restore'), backup)),
     session.fake ? h('section', {}, h('h2', {}, 'Fake pad'), h('div', { class: 'row' }, h('button', { click: () => { fakeTour(session.engine.context); show('live'); } }, 'Play every input'))) : null));
   onFrame = null;
 }
 
-function show(next: Tab): void {
+function stopPlay(): void { endFlow(); drills.leave(); quiz.leave(); matches.leave(); train.leave(); }
+/** `inPlan` keeps a running session going; choosing a tab yourself ends it. */
+function show(next: Tab, inPlan = false): void {
+  if (!inPlan && next !== tab) endFlow();
+  if (next !== tab || inPlan) { drills.leave(); quiz.leave(); matches.leave(); coach.leave(); real.leave(); }
   tab = next;
+  onFrame = null;
   if (next !== 'reactions') reaction.stop();
   if (next !== 'train') train.leave();
   drift = null;
   for (const b of tabs.querySelectorAll('button')) {
-    if (b.dataset['tab'] === next) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
+    if (b.dataset['tab'] === (PAD_TABS.some(([id]) => id === next) ? 'live' : next)) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
   }
-  ({ train: trainScreen, pitch: pitchScreen, live: liveScreen, checklist: checklistScreen, reactions: reactionScreen, settings: settingsScreen })[next]();
+  padTabs.hidden = !PAD_TABS.some(([id]) => id === next);
+  for (const b of padTabs.querySelectorAll('button')) b.setAttribute('aria-pressed', b.dataset['sub'] === next ? 'true' : 'false');
+  ({ today: () => { todayScreen(main, today); }, drills: drillsScreen, quiz: quizScreen, match: matchScreen, real: () => { real.mount(main); }, coach: () => { coach.mount(main); }, progress: () => { progressScreen(main, today); }, train: trainScreen, pitch: pitchScreen, live: liveScreen, checklist: checklistScreen, reactions: reactionScreen, settings: settingsScreen })[next]();
   nav.ensureFocus();
 }
 
@@ -381,14 +477,14 @@ session.onStatus((s) => {
   if (s === 'pad' || s === 'lost') show(tab);
   if (s === 'unmapped') remap();
 });
-session.onSample((t) => { if (tab === 'train' && !halted()) train.onSample(t); });
+session.onSample((t) => { if (!halted()) playing()?.onSample(t); });
 session.on((e) => {
   // Releases still reach the pitch, so opening the menus mid-sprint cannot leave you sprinting.
   const menus = nav.handle(e);
   if (tab === 'pitch' && (!menus || e.type === 'actionEnd')) pitch.onEvent(e);
-  if (menus) return;
+  if (menus) { if (e.type === 'actionEnd') playing()?.onEvent(e); return; }
   checklist.onEvent(e);
-  if (tab === 'train') train.onEvent(e);
+  playing()?.onEvent(e);
   if (tab === 'live') readout(e);
   if (tab === 'reactions') reaction.onEvent(e);
 });
@@ -412,6 +508,6 @@ function draw(): void {
 
 drawHint();
 drawStatus(session.status);
-show('train');
+show('today');
 session.start();
 requestAnimationFrame(draw);

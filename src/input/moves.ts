@@ -147,12 +147,15 @@ const codeStarts = (long: Move, short: Move): boolean => long !== short && long.
 export class MoveSpotter {
   private readers = MOVES.map((move) => ({ move, reader: new MoveReader(), live: false }));
   private busy = false;
+  /** After a move the stick has to come home first, or its tail would count as another one. */
+  private settling = false;
   private found: { move: Move; t: number } | null = null;
 
-  reset(): void { this.busy = false; this.found = null; }
+  reset(): void { this.busy = false; this.settling = false; this.found = null; }
 
   step(t: number, quarters: number, left: Vec, right: Vec, held: ReadonlySet<MoveMod>): Move | null {
     const out = Math.hypot(right.x, right.y) >= OUT;
+    if (this.settling) { if (out || (held.has('l1') && held.has('r1'))) return null; this.settling = false; }
     if (!this.busy) {
       // Every move opens with the right stick except the ones that drag with the left.
       if (!out && !(held.has('l1') && held.has('r1'))) return null;
@@ -170,7 +173,7 @@ export class MoveSpotter {
     if (f) {
       const more = this.readers.some((r) => r.live && codeStarts(r.move, f.move));
       if (more && t - f.t < LONGER_MS) return null;
-      this.reset();
+      this.reset(); this.settling = true;
       return f.move;
     }
     // Every reader gives up by itself once the stick has been quiet, unless nothing ever moved.

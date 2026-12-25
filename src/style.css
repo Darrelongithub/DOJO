@@ -178,3 +178,115 @@ button.second { font-size: 24px; padding: 10px 22px; }
 .moves .ask { min-height: 0; font-size: clamp(44px, 5vw, 76px); }
 .moves .how { min-height: 150px; }
 .moves .verdict { min-height: 1.4em; }
+
+/* ---- navigation ---- */
+header { gap: 8px 24px; }
+nav { flex-wrap: wrap; }
+header button.tab { padding: 6px 12px; }
+.subnav { border-left: 2px solid var(--line); padding-left: 14px; }
+.subnav .tab[aria-pressed='true'] { color: var(--chalk); box-shadow: inset 0 -4px var(--volt); border-radius: 0; }
+
+/* ---- drills, bosses, matches ---- */
+button.skill { width: 100%; text-align: left; font-weight: 500; border: 0; font-size: 20px; padding: 8px 12px 12px; }
+button.skill.locked, button.skill:disabled { opacity: 1; }
+button.skill:hover:not(:disabled) { background: var(--line); }
+button.skill.automatic:hover { background: var(--volt); }
+.skill.card .skillname { font-weight: 700; }
+.map li { display: grid; }
+.areas { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 440px), 1fr)); gap: 26px 40px; }
+.areas .map, .bosses { grid-template-columns: repeat(auto-fill, minmax(205px, 1fr)); }
+.bosses { grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); }
+.bosses .skill { gap: 6px; align-content: start; }
+.train > section { display: grid; gap: 10px; }
+.train section > button, .film > button { justify-self: start; }
+.side.wide { justify-items: stretch; }
+.pick, .fieldlabel { display: grid; gap: 4px; }
+.pick > span, .fieldlabel > span { color: var(--dim); font-size: 18px; }
+.call[data-mood='good'] { color: var(--volt); }
+.call[data-mood='bad'] { color: var(--miss); }
+.hud { max-width: 62%; }
+.hud .big { font-size: clamp(36px, 4vw, 60px); }
+.hud .tactic { font-size: 20px; }
+.hud.foot { max-width: none; right: 24px; justify-content: space-between; }
+.clocktext { min-width: 3ch; }
+
+/* ---- quizzes ---- */
+.question .answers { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 28px; text-align: left; font-size: 24px; }
+.answers li { display: flex; align-items: center; gap: 12px; min-height: 44px; }
+.answers .right { color: var(--volt); font-weight: 700; }
+.answers .wrong { color: var(--miss); }
+.answers .faded { opacity: .4; }
+.question .ask { font-size: clamp(30px, 3.2vw, 48px); min-height: 0; line-height: 1.05; justify-content: flex-start; }
+.react.question { min-height: 0; justify-items: stretch; width: min(900px, 90vw); text-align: left; }
+.play:has(> .quizbar) { grid-template-rows: minmax(0, 1fr) auto; }
+.quizbar { flex-wrap: nowrap; align-items: end; }
+.quizbar .question { flex: 1; display: grid; gap: 8px; }
+.quizbar .answers { gap: 0 28px; font-size: 22px; }
+.quizbar .ask { font-size: 32px; }
+.question .gauge { width: 100%; height: 10px; }
+.question .verdict { font-size: 24px; }
+.question .verdict .hint { display: inline-flex; margin-left: 12px; }
+
+/* ---- today, progress, coach ---- */
+.callout { display: grid; gap: 12px; justify-items: start; background: var(--turf-2); border-radius: 10px; padding: 18px 22px; margin-bottom: 26px; max-width: 68ch; }
+.coach .callout p { margin: 0; font-size: 20px; max-width: none; }
+.plan { list-style: decimal; padding-left: 1.4em; display: grid; gap: 8px; margin-top: 6px; }
+.plan .skillname, .report .skillname { font-weight: 700; }
+.plan li button { margin: 6px 0 0 12px; }
+.todaypage .starts { width: 380px; justify-items: start; }
+.todaypage .starts h2:not(:first-child) { margin-top: 14px; }
+.todaypage .coach > .row { margin-top: 20px; }
+.belt { display: inline-block; width: 44px; height: 14px; border-radius: 3px; border: 1px solid var(--dim); flex: none; }
+.belts { display: flex; flex-wrap: wrap; gap: 12px 26px; }
+.belts li { display: grid; gap: 2px; opacity: .55; line-height: 1.15; }
+.belts .got { opacity: 1; }
+.belts .dim { font-size: 17px; }
+.meters { display: grid; gap: 9px; margin: 8px 0; }
+.meters li { display: grid; grid-template-columns: 190px 1fr 3ch; gap: 14px; align-items: center; line-height: 1.1; }
+.meters .num { text-align: right; }
+.meter { height: 10px; background: var(--turf-2); border-radius: 4px; overflow: hidden; }
+.meter i { display: block; height: 100%; background: var(--volt); border-radius: 0 4px 4px 0; transform-origin: left; }
+.maps > section { display: grid; gap: 10px; align-content: start; }
+.chart svg { width: 100%; height: auto; display: block; }
+.chart text { fill: var(--dim); font-size: 17px; }
+.chart .endlabel { fill: var(--chalk); font-weight: 700; }
+.chart .grid { stroke: var(--turf-2); stroke-width: 1; }
+.chart .cross { stroke: var(--dim); stroke-width: 1; }
+.chart polyline { fill: none; stroke: var(--volt); stroke-width: 2; stroke-linejoin: round; }
+.chart .point { fill: var(--volt); stroke: var(--night); stroke-width: 2; }
+.tip { min-height: 1.35em; }
+table { border-collapse: collapse; width: 100%; line-height: 1.25; }
+th { text-align: left; color: var(--dim); font-weight: 500; }
+th, td { padding: 6px 18px 6px 0; border-bottom: 1px solid var(--turf-2); vertical-align: top; }
+.gaps td:first-child { width: 28%; font-weight: 700; }
+summary { cursor: pointer; color: var(--dim); min-height: 32px; }
+.gap-closed { color: var(--volt); } .gap-open { color: var(--miss); }
+.report { display: grid; gap: 8px; }
+.talk { display: grid; gap: 14px; }
+.say { padding: 14px 18px; border-radius: 10px; background: var(--turf-2); max-width: 70ch; }
+.say.you { justify-self: end; background: none; box-shadow: inset 0 0 0 2px var(--line); }
+.coachpage { grid-template-columns: 3fr 2fr; }
+.coachpage .plan { margin-top: 10px; }
+
+/* ---- real matches ---- */
+input[type='text'], input[type='number'], textarea { font: inherit; color: var(--chalk); background: var(--turf); border: 2px solid var(--line); border-radius: 8px; padding: 8px 12px; min-height: 46px; width: 100%; }
+input::placeholder, textarea::placeholder { color: var(--dim); opacity: .8; }
+input[type='number'] { width: 96px; }
+textarea { resize: vertical; }
+#question { flex: 1; min-width: 240px; }
+.train > section { align-content: start; }
+.ways { display: flex; flex-wrap: wrap; gap: 8px; }
+.way { display: inline-flex; }
+.way button { min-height: 40px; padding: 4px 12px; font-weight: 500; }
+.way button:first-child { border-radius: 8px 0 0 8px; border-right: 0; }
+.way button:last-child { border-radius: 0 8px 8px 0; }
+.way .on { background: var(--chalk); color: var(--night); font-weight: 700; }
+.tasks li { flex-wrap: nowrap; }
+.tasks .switch { flex: none; }
+.tasks .switch button { padding: 4px 12px; }
+.filmroom video { width: 100%; max-height: 46vh; background: #000; border-radius: 8px; }
+.review .report li { display: grid; grid-template-columns: 90px 1fr; gap: 14px; align-items: start; }
+.review .report li > button { padding: 6px; }
+.review .row { margin-top: 6px; }
+.struck p { text-decoration: line-through; color: var(--dim); }
+@media (max-width: 1000px) { .coachpage, .maps.even { grid-template-columns: minmax(0, 1fr); } .todaypage .starts { width: auto; } }

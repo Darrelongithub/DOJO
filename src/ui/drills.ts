@@ -13,7 +13,7 @@ import { h } from './dom';
 import { callOut, Field } from './field';
 import { endButtons, ended, newId } from './flow';
 import type { PlayHost } from './flow';
-import { glyph, prompt } from './glyphs';
+import { prompt } from './glyphs';
 
 const PLACEMENT_REPS = 4;
 /** Pictures per level before they repeat. Enough that you learn the situation, few enough for a fair ghost race. */
@@ -168,7 +168,6 @@ export class DrillScreen {
     };
     const areas = [...new Set(DRILLS.map((d) => d.area))].sort((a, b) => Number(b === 'defending') - Number(a === 'defending'));
     main.replaceChildren(h('div', { class: 'train' }, h('p', { class: 'dim' }, `Sets of 8 or 10. ${MAX_MISSES} misses ends one. Four good in a block of five moves you up a level. The outline that runs with you is your own fastest rep.`),
-      h('div', { class: 'areas' }, ...areas.map((a: SkillArea) => h('section', {}, h('h2', {}, AREA_NAMES[a]), h('ul', { class: 'map' }, ...DRILLS.filter((d) => d.area === a).flatMap((d) => { const r = reports.get(d.id); return r ? [card(r)] : []; }))))),
-      h('p', { class: 'hint' }, 'In a drill, hold ', glyph('options'), ' to pause.')));
+      h('div', { class: 'areas' }, ...areas.map((a: SkillArea) => h('section', {}, h('h2', {}, AREA_NAMES[a]), h('ul', { class: 'map' }, ...DRILLS.filter((d) => d.area === a).flatMap((d) => { const r = reports.get(d.id); return r ? [card(r)] : []; })))))));
   }
 }

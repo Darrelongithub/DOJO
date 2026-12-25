@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { MOVES, moveById } from '../src/config/moves';
 import type { Facing, Move, MoveMod } from '../src/config/moves';
-import { MoveReader } from '../src/input/moves';
+import { MoveReader, MoveSpotter } from '../src/input/moves';
 import type { Outcome } from '../src/input/moves';
 import { performMove } from '../src/input/script';
 import type { Segment } from '../src/input/script';
@@ -93,5 +93,24 @@ describe('two shoulder buttons tapped together', () => {
   it('leaves single taps and shoulder combos alone', () => {
     expect(started(run('attack', [{ ms: 50 }, { ms: 80, down: ['l1'] }, { ms: 300 }]))).toEqual(['trigger-run']);
     expect(started(run('attack', [{ ms: 50 }, { ms: 60, down: ['l1', 'r1'] }, { ms: 60, down: ['l1', 'r1', 'circle'] }, { ms: 300 }]))).toEqual(['power-shot']);
+  });
+});
+
+describe('spotting a move nobody asked for', () => {
+  const spot = (segments: Segment[], quarters = 0): string[] => {
+    const s = new MoveSpotter(); const out: string[] = [];
+    let t = 0;
+    for (const seg of [...segments, { ms: 900 }]) for (let e = 0; e < seg.ms; e += 4) {
+      t += 4;
+      const m = s.step(t, quarters, seg.left ?? C, seg.right ?? C, new Set((seg.down ?? []) as MoveMod[]));
+      if (m) out.push(m.id);
+    }
+    return out;
+  };
+  it('names every move exactly once', () => { for (const m of MOVES) expect(spot(performMove(m)), m.id).toEqual([m.id]); });
+  it('names them when the player runs the other way', () => { for (const m of MOVES) expect(spot(performMove(m, 'left'), 3), m.id).toEqual([m.id]); });
+  it('does one after another and ignores running about', () => {
+    expect(spot([...performMove(get('ball-roll-left')), { ms: 900 }, ...performMove(get('heel-flick'))])).toEqual(['sk-ball-roll-left', 'sk-heel-flick']);
+    expect(spot([{ ms: 2000, left: { x: 1, y: 0 } }])).toEqual([]);
   });
 });

@@ -58,7 +58,7 @@ const normalPad = async () => { // Normal pad, corrupt save
   await see('Almost Finesse shot: the modifier came');
   // Menus entirely from the pad: Checklist, then Reactions
   await tap('options', 750); await see('close the menus');
-  await tap('right'); await tap('cross'); await see('working');
+  await page.locator('[data-sub=checklist]').focus(); await tap('cross'); await see('working');
   await shot('3-checklist');
   await tap('right'); await tap('cross'); await see('How fast are your hands');
   await tap('down'); await tap('cross'); await see('Rep 1 of 12');
@@ -71,7 +71,7 @@ const normalPad = async () => { // Normal pad, corrupt save
   }
   await see('11 of 12 correct');
   await shot('5-results');
-  await tap('options', 750); await tap('up'); 
+  await tap('options', 750);
   await page.locator('[data-tab=settings]').focus(); await tap('cross'); await see('Deadzone');
   await page.getByLabel('Deadzone').focus(); await tap('right'); await tap('right');
   assert.equal(await page.locator('#dz + output').textContent(), '0.14');
@@ -118,7 +118,7 @@ const fakeTour = async (c, wait, expected) => { // Fake pad runs every scripted 
   await page.goto('http://localhost:4179/?pad=fake');
   await page.locator('[data-tab=live]').click(); await page.locator(`[data-context=${c}]`).click();
   await page.locator('[data-tab=settings]').click(); await page.getByText('Play every input').click();
-  await page.locator('[data-tab=checklist]').click(); await page.waitForTimeout(wait);
+  await page.locator('[data-sub=checklist]').click(); await page.waitForTimeout(wait);
   // Not in the tour: buttons no action uses, half-pressed triggers, a full left-stick sweep.
   const missing = await page.locator('.groups li:not(.done) > span:nth-child(2)').allTextContents();
   assert.deepEqual(missing, expected);
@@ -130,7 +130,7 @@ const fakeTour = async (c, wait, expected) => { // Fake pad runs every scripted 
 
 const keyboard = async () => {
   const { page, see } = await open();
-  await page.locator('nav').waitFor();
+  await page.getByRole('navigation', { name: 'Sections' }).waitFor();
   await page.keyboard.down('k'); await page.waitForTimeout(60); await page.keyboard.up('k'); await page.waitForTimeout(60);
   await page.locator('[data-tab=live]').click();
   await page.keyboard.down('q'); await page.waitForTimeout(40); await page.keyboard.down('l'); await page.waitForTimeout(80); await page.keyboard.up('l'); await page.keyboard.up('q');
@@ -242,7 +242,8 @@ const overload = async () => {
 const training = async () => {
   const { page, set, tap, connect, see, shot } = await open();
   await connect(true); await page.locator('.gate').waitFor({ state: 'hidden' });
-  await see('Not enough data');
+  await see('Placement test'); await see('Not enough data');
+  await page.locator('[data-tab=train]').click(); await see('Do a set of combos');
   await shot('14-train-new');
   // Start a set from the pad alone
   await tap('options', 750); await see('close the menus');
@@ -334,14 +335,132 @@ const skills = async () => {
   await page.close();
 };
 
+const backup = (o) => ({ name: 'b.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({ dojo: 1, ...o })) });
+/** Every new page must fit the width and be reachable from the pad. */
+const wide = async (page, name) => { const w = await page.evaluate(() => [document.documentElement.scrollWidth, window.innerWidth]); assert.ok(w[0] <= w[1], `${name} is wider than the screen: ${w}`); };
+
+const session = async () => { // Today's plan runs from the pad alone and leads from set to set
+  const { page, set, tap, connect, see, shot } = await open();
+  await connect(true); await page.locator('.gate').waitFor({ state: 'hidden' });
+  await page.getByText('Skip, start from zero').click(); await shot('30-today');
+  assert.equal(await page.getByText('Placement test').count(), 0);
+  await tap('options', 750); await page.getByRole('button', { name: 'Start session' }).focus(); await tap('cross');
+  await page.getByText('1 of 20', { exact: true }).waitFor({ timeout: 6000 });
+  await page.getByRole('button', { name: 'Stop' }).click(); await see('White belt');
+  // A locked drill cannot be started; an open one plays, fails after four misses and says why
+  await page.locator('[data-tab=drills]').click(); assert.ok(await page.locator('[data-drill=def-tackle]').isDisabled());
+  await wide(page, 'drills'); await shot('31-drills');
+  await page.locator('[data-drill=set-free]').click(); await see('1 of 8'); await see('Go');
+  await set([], [0, -0.2, 0, 0]); await page.waitForTimeout(120); await set(['circle'], [0, -0.2, 0, 0]); await page.waitForTimeout(450); await set();
+  await page.locator('.call[data-mood=good], .call[data-mood=bad]').waitFor({ timeout: 9000 }); await shot('32-free-kick');
+  // Pausing freezes the clock
+  await tap('options', 750); await page.waitForTimeout(100);
+  const a = await page.locator('.clocktext').textContent(); await page.waitForTimeout(400); assert.equal(await page.locator('.clocktext').textContent(), a);
+  await page.getByRole('button', { name: 'Stop' }).click(); await see('Ball control gates');
+  await page.locator('[data-tab=today]').click(); await see('Start session');
+  await page.reload(); await connect(true); await see('Start session'); assert.equal(await page.getByText('Placement test').count(), 0);
+  await page.close();
+};
+
+const quizzes = async () => {
+  const { page, tap, connect, see, shot } = await open();
+  await connect(true); await page.locator('.gate').waitFor({ state: 'hidden' });
+  await page.locator('[data-tab=quiz]').click(); await page.locator('[data-quiz=decide]').click();
+  await page.locator('.answers li').nth(3).waitFor(); await page.waitForTimeout(300);
+  const field = await page.locator('.field').boundingBox(); const box = await page.locator('.question').boundingBox();
+  assert.ok(box.y >= field.y + field.height, 'the question must not cover the pitch'); await shot('33-what-now');
+  await tap('triangle'); await page.locator('.answers .right').waitFor(); await page.waitForTimeout(500);
+  await tap('cross'); await see('Now play it'); await page.locator('.question .verdict').waitFor(); await shot('34-play-it');
+  await page.locator('[data-tab=quiz]').click(); await page.locator('[data-quiz=tactics]').click(); await page.locator('.question .ask').waitFor();
+  for (let i = 0; i < 2; i++) { // answers from the same table the game help uses
+    const dpad = await page.getByText('Use the D-pad').count();
+    if (dpad) { await tap('up'); await page.locator('.answers li').nth(3).waitFor(); if (!i) await shot('35-tactics'); await tap('left'); } else await tap('cross');
+    await page.locator('[data-result=good], [data-result=bad]').waitFor(); await page.waitForTimeout(550); await tap('cross'); await page.waitForTimeout(150);
+  }
+  await see('3 of 10');
+  await page.close();
+};
+
+const matchday = async () => {
+  const { page, set, tap, connect, see, shot } = await open();
+  await connect(true); await page.locator('.gate').waitFor({ state: 'hidden' });
+  await page.locator('[data-tab=match]').click(); await wide(page, 'match'); await shot('36-match-menu');
+  await page.getByText('Kick off', { exact: true }).click(); await page.waitForTimeout(500);
+  await set([], [-1, 0, 0, 0]); await tap('cross', 90); await page.waitForTimeout(700);
+  await set(['r2'], [1, 0.2, 0, 0]); await page.waitForTimeout(2500); await shot('37-match'); await set();
+  assert.notEqual(await page.locator('.tally').textContent(), '4:00', 'the clock runs once the ball is kicked');
+  await tap('up'); await see('Get in the box'); await tap('down'); await page.waitForTimeout(200);
+  const ms = await page.evaluate(async () => {
+    const real = window.requestAnimationFrame; const costs = [];
+    window.requestAnimationFrame = (f) => real((t) => { const a = performance.now(); f(t); costs.push(performance.now() - a); });
+    await new Promise((r) => setTimeout(r, 2000));
+    window.requestAnimationFrame = real;
+    return costs.sort((a, b) => a - b)[Math.floor(costs.length * 0.95)];
+  });
+  console.log(`Match frame, 95th percentile: ${ms.toFixed(1)} ms`);
+  await page.getByRole('button', { name: 'Stop' }).click(); await page.locator('[data-boss=thief]').click(); await see('The Thief ●●●●●'); await page.waitForTimeout(400); await shot('38-boss');
+  await page.getByRole('button', { name: 'Stop' }).click();
+  // Journal, tasks and what they do to the plan
+  await page.locator('[data-tab=real]').click(); await page.getByText('Give me tasks').click(); await page.getByRole('button', { name: 'Did it' }).first().click();
+  await page.getByText('Save match').click(); await see('Put the score in first');
+  await page.getByLabel('My goals').fill('1'); await page.getByLabel('Their goals').fill('2');
+  await page.getByRole('button', { name: 'Set piece', exact: true }).click(); await page.getByRole('button', { name: 'Set piece 1' }).click();
+  await wide(page, 'real'); await shot('39-journal');
+  await page.getByText('Save match').click(); await see('1-2');
+  await page.locator('[data-tab=progress]').click(); await see('Off-Balance Dribbling'); await wide(page, 'progress');
+  await page.reload(); await connect(true); await page.locator('[data-tab=real]').click(); await see('Conceded: set piece');
+  await page.close();
+};
+
+const numbers = async () => { // Progress with real data, and the coach with and without a reply from the server
+  const { page, connect, see, shot } = await open();
+  await connect(true); await page.locator('.gate').waitFor({ state: 'hidden' });
+  const day = 86400000; const rows = [];
+  for (let d = 6; d >= 0; d--) for (let i = 0; i < 8; i++) rows.push({ v: 1, id: `h${d}-${i}`, sessionId: `s${d}`, at: Date.now() - d * day - 1000 + i, drillId: 'combo-forge', area: 'defending', requestedActionId: 'standing-tackle', performedActionId: 'standing-tackle', result: 'hit', responseMs: 900 - (6 - d) * 55 + i, power: null, targetPower: null, hinted: false, nearMiss: null, inputs: [] });
+  for (let i = 0; i < 12; i++) rows.push({ v: 1, id: `d${i}`, sessionId: 'x', at: Date.now() - 5000 + i, drillId: 'def-jockey', area: 'defending', requestedActionId: null, performedActionId: null, result: i % 3 ? 'missed' : 'hit', responseMs: 4000, power: null, targetPower: null, hinted: false, nearMiss: null, inputs: [], level: 1, note: i % 3 ? 'He got past you' : 'Held him up' });
+  await page.locator('[data-tab=settings]').click(); await page.setInputFiles('[aria-label="Backup file"]', backup({ attempts: rows })); await see('68 new reps');
+  await page.locator('[data-tab=progress]').click(); await page.locator('.endlabel').waitFor(); await page.locator('.chart svg').hover({ position: { x: 90, y: 60 } });
+  assert.match(await page.locator('.tip').textContent(), /ms over 8 reps/); await shot('40-progress');
+  await page.locator('[data-tab=coach]').click(); await see('No Groq key'); await see('He got past you'); await shot('41-coach-rules');
+  // The server's answers are played by the test, so no real key is ever needed
+  await page.route('**/api/status', (r) => r.fulfill({ json: { groq: true, gemini: true, usage: [{ model: 'openai/gpt-oss-20b', used: 3, limit: 100, tokensLeft: 7000, waitS: 0 }] } }));
+  await page.route('**/api/coach', (r) => { const q = r.request().postDataJSON(); return q.job === 'chat' ? r.fulfill({ status: 429, json: { error: 'wait', message: 'Free limit reached. Try again in 30 seconds.', waitS: 30 } }) : r.fulfill({ json: { v: 1, notEnoughData: false, message: 'You dive in.', priorities: [{ claim: 'Wait before you tackle.', evidence: [{ type: 'stat', key: 'def-jockey.rate', value: q.stats['def-jockey.rate'] }], drill: { type: 'catalogue', id: 'def-jockey' } }] } }); });
+  await page.getByText('Look again').click(); await see('Questions: 3 of 100');
+  await page.getByText('Debrief my last training').click(); await see('Do not dive in: 30% good'); await shot('42-coach-ai');
+  await page.getByLabel('Question').fill('Why do I lose the ball?'); await page.keyboard.press('Enter'); await see('Free limit reached'); await see('From your numbers, without AI');
+  await page.locator('.reply').getByRole('button', { name: 'Do not dive in' }).click(); await see('1 of 10');
+  // Film room: a clip made here, one privacy notice, notes that jump to their moment
+  await page.locator('[data-tab=real]').click();
+  const clip = await page.evaluate(async () => {
+    const c = document.createElement('canvas'); c.width = 320; c.height = 180; const g = c.getContext('2d');
+    const rec = new window.MediaRecorder(c.captureStream(20)); const parts = []; rec.ondataavailable = (e) => parts.push(e.data);
+    const done = new Promise((r) => { rec.onstop = r; }); rec.start();
+    for (let i = 0; i < 50; i++) { g.fillStyle = `hsl(${i * 7} 60% 40%)`; g.fillRect(0, 0, 320, 180); await new Promise((r) => setTimeout(r, 50)); }
+    rec.stop(); await done; return Array.from(new Uint8Array(await new window.Blob(parts).arrayBuffer()));
+  });
+  let sent = null;
+  await page.route('**/api/clip', (r) => { sent = r.request().postDataJSON(); return r.fulfill({ json: { unclear: false, dropped: 1, notes: [{ atS: 1.2, mistake: 'The centre back left the line.', better: 'Hold the line.', drillId: 'def-jockey', area: 'defending' }] } }); });
+  await page.setInputFiles('[aria-label="Match clip"]', { name: 'clip.webm', mimeType: 'video/webm', buffer: Buffer.from(clip) });
+  await page.getByText('Review this').click(); await see('Before you send anything'); assert.equal(sent, null); await shot('43-privacy');
+  await page.getByText('Got it, go on').click(); await page.getByText('The centre back left the line.').waitFor({ timeout: 15000 });
+  assert.ok(sent.frames.length >= 5 && sent.frames[0].jpeg.startsWith('/9j/'), 'real JPEG frames');
+  assert.equal(new Set(sent.frames.map((f) => f.jpeg)).size > 3, true, 'frames differ, so seeking works');
+  await page.getByRole('button', { name: '1.2 s' }).click(); assert.ok(Math.abs(await page.locator('video').evaluate((v) => v.currentTime) - 1.2) < 0.1);
+  await page.getByText('This is wrong').click(); await see('Marked wrong'); await wide(page, 'film'); await shot('44-film');
+  await page.close();
+};
+
 const DPAD = ['D-pad up', 'D-pad down', 'D-pad left', 'D-pad right'];
 const REST = ['L2 half, then full', 'R2 half, then full', 'Left stick, all 8 directions'];
-await Promise.all([
-  normalPad(), unknownPad(), keyboard(), pitch(), training(), overload(), skills(),
+const results = await Promise.allSettled([
+  normalPad(), unknownPad(), keyboard(), pitch(), training(), overload(), skills(), session(), quizzes(), matchday(), numbers(),
   fakeTour('attack', 29_000, ['Share', 'Options', 'L3', 'R3', ...DPAD, ...REST]),
   fakeTour('defend', 13_000, ['Share', 'Options', 'L3', ...DPAD, ...REST, 'Double tap any button']),
 ]);
-assert.deepEqual(errors, []);
+for (const r of results) if (r.status === 'rejected') console.error(r.reason instanceof Error ? r.reason.stack : r.reason);
+assert.ok(results.every((r) => r.status === 'fulfilled'), 'some tours failed, see above');
+// Chrome logs the one refusal the coach tour stages on purpose
+assert.deepEqual(errors.filter((e) => !e.includes('status of 429')), []);
 await browser.close(); await server.close();
 console.log('End-to-end passed.');
 process.exit(0);

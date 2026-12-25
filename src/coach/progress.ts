@@ -50,7 +50,7 @@ export function habitNotes(h: Habits, nameOf: (id: string) => string): string[] 
   };
   lean('turn', h.turns); lean('shoot', h.shots);
   const skills = Object.entries(h.skills).sort((a, b) => b[1] - a[1]); const all = skills.reduce((a, [, v]) => a + v, 0);
-  if (skills[0] && all >= 10 && skills[0][1] / all > 0.4) out.push(`${nameOf(skills[0][0])} is ${Math.round((skills[0][1] / all) * 100)}% of your skill moves. He will see it coming.`);
+  if (skills[0] && all >= 10 && skills[0][1] / all > 0.4) out.push(`${nameOf(skills[0][0])} is ${Math.round((skills[0][1] / all) * 100)}% of your skill moves. Anyone will see it coming.`);
   const t = h.tackles.won + h.tackles.lost;
   if (t >= 8 && h.tackles.lost / t > 0.5) out.push(`You miss ${n(h.tackles.lost)} of ${n(t)} tackles. Jockey first, tackle second.`);
   return out;

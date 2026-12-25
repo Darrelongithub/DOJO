@@ -10,7 +10,7 @@ export const habitsSchema = z.object({
 
 /** How you let goals in, in real matches. Each one points at an area to train. */
 export const CONCEDED = {
-  'through-ball': ['Through ball', 'defending'], cross: ['Cross or header', 'defending'], counter: ['Counter attack', 'tactics'], dribble: ['He dribbled past me', 'defending'],
+  'through-ball': ['Through ball', 'defending'], cross: ['Cross or header', 'defending'], counter: ['Counter attack', 'tactics'], dribble: ['Dribbled past me', 'defending'],
   'long-shot': ['Long shot', 'defending'], 'set-piece': ['Set piece', 'set-pieces'], penalty: ['Penalty', 'keeper-penalties'], 'lost-ball': ['I lost it in my own half', 'passing'],
 } as const;
 export type Conceded = keyof typeof CONCEDED;

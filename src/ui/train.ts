@@ -1,4 +1,3 @@
-import type { SettingsStore } from '../config/settings';
 import type { Attempt } from '../contracts/attempt';
 import { BUTTONS } from '../contracts/input';
 import type { ActionDef, Context, InputEvent } from '../contracts/input';
@@ -8,20 +7,15 @@ import { CHAIN, chainLevel, chainTarget, FINISH, pickFinish, LIVES, MIN_READY, p
 import { buildMoves, buildSkills, hintDelay, isCorrect, isReady, notes, pickSkill, reportAll, weights } from '../coach/mastery';
 import type { Report } from '../coach/mastery';
 import { powerBias, PowerLab, powerLevel } from '../coach/power';
-import type { AttemptStore } from '../coach/store';
-import type { InputSession } from '../input/session';
 import { MOVES, moveById } from '../config/moves';
 import type { Facing, MoveMod, Tier } from '../config/moves';
 import { MoveReader } from '../input/moves';
 import { cleanTuning } from '../sim/tuning';
 import { h } from './dom';
 import { movePrompt, prompt } from './glyphs';
-import type { Sound } from './sound';
+import { endButtons } from './flow';
+import type { PlayHost } from './flow';
 
-export interface TrainHost {
-  store: SettingsStore; session: InputSession; attempts: AttemptStore; sound: Sound;
-  nameOf: (id: string) => string; toast: (t: string) => void; leaveMenus: () => void; redrawn: () => void;
-}
 type Mode = 'home' | 'forge' | 'power';
 type Drill = 'combos' | 'chains' | 'pressure' | 'finish' | Tier;
 type Side = Context | 'moves';
@@ -49,19 +43,14 @@ export class TrainScreen {
   private main: HTMLElement | null = null;
   private drawn = '';
   private paint: ((t: number) => void) | null = null;
-  private toldUnsaved = false;
   private readonly forge: Forge;
   private readonly power: PowerLab;
 
-  constructor(private readonly host: TrainHost) {
+  constructor(private readonly host: PlayHost) {
     const record = (a: Attempt): void => {
       const good = isCorrect(a);
       if (good) host.sound.hit(); else { host.sound.miss(); host.session.rumble(0.3, 0.6, 90); }
-      void host.attempts.add(a).then(() => {
-        if (host.attempts.saved || this.toldUnsaved) return;
-        this.toldUnsaved = true;
-        host.toast('Chrome is blocking storage, so this training will not be saved.');
-      });
+      host.record(a);
     };
     this.forge = new Forge({
       record, id, wallClock,
@@ -74,6 +63,10 @@ export class TrainScreen {
     this.main = main; this.drawn = '';
     ({ home: () => { this.home(main); }, forge: () => { this.forgeView(main); }, power: () => { this.powerView(main); } })[this.mode]();
   }
+
+  get playing(): boolean { return this.mode !== 'home'; }
+  /** Straight into one drill, from a training plan. */
+  begin(main: HTMLElement, side: Side, drill: Drill): void { this.main = main; this.chosen = side; this.go('forge', drill); }
 
   /** Back to the overview. Finished reps are already saved. */
   leave(): void { this.forge.stop(); this.power.stop(); this.mode = 'home'; this.paint = null; }
@@ -164,7 +157,11 @@ export class TrainScreen {
     } else this.power.start(t, this.host.store.preset.actions.filter((a) => a.context === 'attack'), cleanTuning(this.host.store.value.tuning).fullPowerMs);
     this.mount(this.main);
   }
-  private quit(): void { this.leave(); if (this.main) this.mount(this.main); this.host.redrawn(); }
+  private quit(): void {
+    this.leave();
+    if (this.host.flow) { this.host.flow.stop(); return; }
+    if (this.main) this.mount(this.main); this.host.redrawn();
+  }
 
   // ---------- overview ----------
   private home(main: HTMLElement): void {
@@ -229,7 +226,7 @@ export class TrainScreen {
     return h('div', { class: 'react' }, h('p', { class: 'big' }, title),
       ...lines.map((l) => h('p', {}, l)),
       done.length ? h('p', { class: 'dim' }, `${this.host.attempts.list.length} reps logged in total.`) : null,
-      h('div', { class: 'row' }, h('button', { class: 'primary', click: again }, 'Go again'), h('button', { class: 'second', click: () => { this.quit(); } }, 'Back')));
+      endButtons(this.host, again, () => { this.quit(); }));
   }
 
   // ---------- combos, chains, pressure ----------

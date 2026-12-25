@@ -105,7 +105,7 @@ export class QuizScreen {
     const count = h('p', { class: 'dim num' }, `${q.done.length + (q.state.kind === 'ask' ? 1 : 0)} of ${q.total}, level ${q.level}`);
     const stop = h('button', { click: () => { this.leave(); if (this.host.flow) this.host.flow.stop(); else this.back(); this.host.redrawn(); } }, 'Stop');
     const box = h('div', { class: scene ? 'question' : 'react question' }, count, ask, options, clock, why);
-    main.replaceChildren(scene ? h('div', { class: 'play' }, h('div', { class: 'field' }, this.field.view.el, box, h('div', { class: 'hud foot' }, stop))) : h('div', { class: 'react' }, box, stop));
+    main.replaceChildren(scene ? h('div', { class: 'play' }, h('div', { class: 'field' }, this.field.view.el), h('div', { class: 'row spread quizbar' }, box, stop)) : h('div', { class: 'react' }, box, stop));
     this.paint = () => {
       const s = q.state;
       if (s.kind === 'finished') return;

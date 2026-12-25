@@ -58,6 +58,7 @@ export function blockFor(area: SkillArea, areas: Map<SkillArea, AreaReport>, why
 }
 
 export interface PlanInput { minutes: number; areas: Map<SkillArea, AreaReport>; journal: readonly JournalEntry[]; benched: Record<string, number>; pressureOpen: Record<'attack' | 'defend', boolean>; now: number }
+const same = (a: Block, b: Block): boolean => JSON.stringify({ ...a, why: '' }) === JSON.stringify({ ...b, why: '' });
 /** Warm-up, two weak skills, one review, one pressure round. Longer sessions add more of the two weak ones. */
 export function planSession(o: PlanInput): Block[] {
   const list = priorities(o.areas, o.journal, o.now).filter((p) => p.area !== 'pad-fluency');
@@ -67,7 +68,10 @@ export function planSession(o: PlanInput): Block[] {
   const out: Block[] = [{ kind: 'hands', side: a.area === 'defending' ? 'defend' : 'attack', drill: 'combos', why: 'Warm-up.' }];
   for (let i = 0; i < slots - 3; i++) {
     const p = i % 2 ? b : a;
-    out.push(blockFor(p.area, o.areas, p.why, Math.floor(i / 2), o.benched));
+    // The same set twice only when nothing else is open: another area teaches more than a rerun.
+    const options = [p, p === a ? b : a, ...list.slice(2)].flatMap((x) => [0, 1, 2, 3].map((k) => blockFor(x.area, o.areas, x.why, Math.floor(i / 2) + k, o.benched)));
+    const fresh = options.find((x) => !out.some((y) => same(x, y)));
+    out.push(fresh ?? blockFor(p.area, o.areas, p.why, Math.floor(i / 2), o.benched));
   }
   if (slots === 4) out.push(blockFor(b.area, o.areas, b.why, 0, o.benched));
   // Something you are already good at, before it rusts.
@@ -85,17 +89,17 @@ const TASKS: { id: string; area: SkillArea; text: string }[] = [
   { id: 'hw-switch', area: 'defending', text: 'Switch player before you chase, every time.' },
   { id: 'hw-second', area: 'defending', text: 'Never pull a centre back out of the line. Use a midfielder.' },
   { id: 'hw-three', area: 'passing', text: 'Make three passes before every attack.' },
-  { id: 'hw-early', area: 'passing', text: 'Pass before he reaches you, ten times.' },
+  { id: 'hw-early', area: 'passing', text: 'Pass before anyone reaches you, ten times.' },
   { id: 'hw-one', area: 'dribbling', text: 'Use one skill move you trained, at least three times, two steps before the defender.' },
   { id: 'hw-shield', area: 'first-touch', text: 'When you are stuck, hold L2 and pass back instead of turning.' },
   { id: 'hw-inside', area: 'finishing', text: 'Only shoot from inside the box, with half power.' },
   { id: 'hw-corner', area: 'finishing', text: 'Score one finesse shot from inside the box.' },
   { id: 'hw-cut', area: 'crossing', text: 'Get to the byline and cut it back instead of crossing.' },
   { id: 'hw-short', area: 'set-pieces', text: 'Take every throw-in short and keep the ball.' },
-  { id: 'hw-pen', area: 'keeper-penalties', text: 'If it goes to penalties, wait for his run before you dive.' },
+  { id: 'hw-pen', area: 'keeper-penalties', text: 'If it goes to penalties, wait for the run-up before you dive.' },
   { id: 'hw-look', area: 'decisions', text: 'Before every pass, find the free man on the other side.' },
   { id: 'hw-sit', area: 'tactics', text: 'When you lead after 75 minutes, press D-pad right then left for Defending.' },
-  { id: 'hw-calm', area: 'composure', text: 'After he scores, keep the ball for five passes from kick-off.' },
+  { id: 'hw-calm', area: 'composure', text: 'After you concede, keep the ball for five passes from kick-off.' },
   { id: 'hw-pad', area: 'pad-fluency', text: 'Use a driven pass (R1 + Cross) five times.' },
 ];
 /** Two or three things to try at your mate's, picked from your weak spots. The same task does not come twice running. */

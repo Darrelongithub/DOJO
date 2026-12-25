@@ -6,6 +6,8 @@ import { buildMoves, buildSkills, reportAll } from '../src/coach/mastery';
 import { bench, homework, ladderStep, planSession, priorities, weekly, weeklyLines } from '../src/coach/plan';
 import { habitNotes, ProgressStore } from '../src/coach/progress';
 import { Quiz } from '../src/coach/quiz';
+import { coachStats, statLabel } from '../src/coach/stats';
+import { progressSchema } from '../src/contracts/progress';
 import { TacticPad, TACTICS } from '../src/coach/tactics';
 import { BOSSES } from '../src/config/bosses';
 import { CLASSIC } from '../src/config/controls-classic';
@@ -134,6 +136,10 @@ describe('daily plan', () => {
     expect(planSession({ ...input, minutes: 45, areas: reportsOf(list) }).length).toBeGreaterThan(p.length);
     for (const b of p) if (b.kind === 'drill') expect(drillById.has(b.id)).toBe(true);
   });
+  it('does not give a new player the same set twice in a row of seven', () => {
+    const p = planSession({ ...input, areas: reportsOf([]) }).map((b) => JSON.stringify({ ...b, why: '' }));
+    expect(p).toHaveLength(7); expect(new Set(p).size).toBe(7);
+  });
   it('follows how you concede in real matches', () => {
     const journal = [game({ conceded: ['set-piece', 'set-piece', 'set-piece'] }), game({ conceded: ['set-piece', 'set-piece'] })];
     const top = priorities(reportsOf([]), journal, NOW)[0];
@@ -163,6 +169,14 @@ describe('weekly report', () => {
     expect(p.some((x) => x.kind === 'drill' && x.id === 'def-tackle')).toBe(false);
   });
   it('says so when there is nothing to go on', () => { expect(weeklyLines(weekly([], [], NOW))[0]).toContain('nothing to report'); });
+});
+
+describe('numbers for the coach', () => {
+  it('sends only what was measured and names it in plain words', () => {
+    expect(Object.keys(coachStats(reportsOf([]), new Map(), [], progressSchema.parse({})))).toEqual([]);
+    const name = (id: string): string => (id === 'def-jockey' ? 'Do not dive in' : id);
+    expect(statLabel('def-jockey.rate', 30, name)).toBe('Do not dive in: 30% good'); expect(statLabel('real.concededPerMatch', 2.5, name)).toBe('real, conceded per match: 2.5');
+  });
 });
 
 describe('saved progress', () => {
