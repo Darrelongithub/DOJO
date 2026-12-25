@@ -56,7 +56,7 @@ About 45 minutes. Stop at the first thing that feels wrong and write it down.
 Checked on 25 Dec 2026. Names live in `server/models.ts`.
 
 - **Groq, free:** 100 requests a day and 10 a minute for each model ([limits](https://console.groq.com/docs/rate-limits)). The Coach tab counts them.
-- **Gemini:** DOJO.md names `gemini-3.5-flash`, which Google has [retired](https://ai.google.dev/gemini-api/docs/deprecations). DOJO uses `gemini-3.8-flash`, which is [free on the free tier](https://ai.google.dev/gemini-api/docs/pricing). **Could not verify:** its free daily limit, shown only inside your own AI Studio.
+- **Gemini:** DOJO.md names `gemini-3.5-flash`, which Google [no longer offers](https://ai.google.dev/gemini-api/docs/deprecations). DOJO uses `gemini-3.8-flash`, [free on the free tier](https://ai.google.dev/gemini-api/docs/pricing). Newer `gemini-helium` and `gemini-4-hydrogen` are free too. If clip reviews are weak, swap the name in that file; DOJO has not been tried with them. **Could not verify:** its free daily limit, shown only inside your own AI Studio.
 - Keys are read by the local server only. What goes out: your statistics, your notes about yourself and your question to Groq; frames and stats photos to Gemini. Never switch on billing.
 
 ## Not simulated
