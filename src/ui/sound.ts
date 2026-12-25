@@ -4,8 +4,12 @@ export class Sound {
   private noise: AudioBuffer | null = null;
   volume = 0.6;
 
-  /** Call from a click or key handler. */
-  unlock(): void {
+  constructor() {
+    const unlock = (): void => { this.unlock(); };
+    window.addEventListener('pointerdown', unlock); window.addEventListener('keydown', unlock);
+  }
+
+  private unlock(): void {
     try {
       this.ctx ??= new AudioContext();
       if (this.ctx.state === 'suspended') void this.ctx.resume().catch(() => undefined);
@@ -19,6 +23,9 @@ export class Sound {
   board(): void { this.tone(210, 90, 0.12, 0.45); }
   post(): void { this.tone(860, 840, 0.7, 0.35, 'triangle'); this.tone(1730, 1700, 0.4, 0.15, 'triangle'); }
   goal(): void { this.hiss(2600, 0.35, 0.5); this.tone(392, 392, 0.16, 0.2, 'triangle', 0.1); this.tone(587, 587, 0.35, 0.2, 'triangle', 0.24); }
+
+  hit(): void { this.tone(660, 880, 0.09, 0.22, 'triangle'); }
+  miss(): void { this.tone(170, 110, 0.18, 0.4, 'triangle'); }
 
   private out(gain: number, length: number, delay: number): { ctx: AudioContext; node: GainNode; at: number } | null {
     const ctx = this.ctx;

@@ -1,7 +1,9 @@
 # Status
 
 **Phase 1 (controller layer, Pad Lab):** built, waiting for a test on the real pad.
-**Phase 2 (player, ball, pitch, tuning panel):** built, waiting for the feel test. Phase 3 has not started.
+**Phase 2 (player, ball, pitch, tuning panel):** built, waiting for the feel test.
+**Phase 3 (Combo Forge, Power Lab, saved progress, rule-based coach):** built. The owner was busy and asked for work to go on without the Phase 1 and 2 tests, so all three phases still need a real pad.
+**Next:** Phase 6 pitch drills should wait for the feel test, because they are built on it. Phase 4 (AI coach) can go ahead and needs free Groq and Gemini keys to try for real.
 
 ## Feel test
 
@@ -18,6 +20,13 @@ Play on the Pitch tab for five minutes. Then answer: is moving fun on its own? D
 ## Checked by machine, not on hardware
 
 Unit tests cover every action at 4 ms and 16.7 ms sampling, near misses, overlaps, random mashing and an oddly wired pad. The browser test uses a simulated pad. No real DualShock 4 has touched this yet.
+
+## Training test
+
+1. Train tab, do two sets of combos. Get some wrong on purpose: does it name what you really did?
+2. Refresh the page. Your numbers should still be there.
+3. Do another set. The ones you missed should come up more.
+4. Do Power by feel until the bar disappears.
 
 ## Not verified
 
@@ -41,5 +50,6 @@ Skill moves, trigger run, call for support and defending do nothing on the Pitch
 
 - A kick released early is remembered for 350 ms, not 150, so first-time shots are possible. It is a slider.
 - The pad is read every 4 ms instead of once per frame, for truer timings.
-- Settings use localStorage. The attempt log (Phase 3) will use IndexedDB with export and import.
-- Reaction results are not saved until the attempt log exists.
+- Settings use localStorage; every rep goes into IndexedDB. Back up and Restore in Settings cover both.
+- Reps with the hint showing do not count towards mastery.
+- The placement test and daily session plan (section 10) are not built. They need the pitch drills.

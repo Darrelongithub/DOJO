@@ -9,6 +9,8 @@ const KEY = 'dojo.settings';
 // Each field falls back on its own, so one corrupt value does not wipe the rest.
 const settingsSchema = z.object({
   deadzone: z.number().min(0).max(0.4).catch(0.12),
+  /** Response target for a plain button; harder inputs get extra time on top. */
+  targetMs: z.number().min(300).max(1500).catch(700),
   rumble: z.boolean().catch(true),
   presetId: z.string().catch(CLASSIC.id),
   customPresets: z.array(presetSchema).catch([]),

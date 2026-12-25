@@ -35,10 +35,7 @@ The owner has a DualShock 4 but no console, and plays the real game at a friend'
 
 `npm run check` = types, lint, unit tests, build, secret scan. `npm run e2e` drives the built app in Chromium with a simulated pad.
 
-## Phase 3 tasks
+## Next
 
-1. Attempt log in IndexedDB, with export and import.
-2. Combo Forge: perform the named action, hints fade.
-3. Power Lab: hit power zones by feel, then without the bar.
-4. Rule coach: find confusions and slow actions, weight drills towards them, bring mastered ones back.
-5. Stop: does progress survive a refresh, and does drill choice follow the mistakes?
+- **Phase 4, AI coach:** local server holding the keys, Groq debriefs through `acceptReply`, rule coach as fallback. Check model names and limits against current docs first.
+- **Phase 6, pitch drills:** starts after the owner's feel test. Defending first, since the opponent is human.

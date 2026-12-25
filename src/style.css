@@ -127,3 +127,28 @@ legend { font-size: 24px; font-weight: 700; padding: 0; }
 .param input { grid-column: 1 / -1; width: 100%; height: 24px; margin: 0; }
 .param.changed output { color: var(--volt); font-weight: 700; }
 .menus .param input:focus, .param input:focus-visible { outline-offset: -1px; }
+
+button.second { font-size: 24px; padding: 10px 22px; }
+.train { display: grid; gap: 22px; align-content: start; }
+.today { display: grid; grid-template-columns: minmax(0, 1.5fr) auto; gap: 24px 56px; align-items: start; }
+.coach ol { margin-top: 8px; display: grid; gap: 6px; font-size: 24px; line-height: 1.25; max-width: 68ch; }
+.coach p { margin-top: 8px; font-size: 24px; max-width: 48ch; }
+.starts { display: grid; gap: 10px; min-width: 300px; }
+.maps { display: grid; grid-template-columns: 26fr 12fr; gap: 32px; }
+.map { margin-top: 8px; display: grid; grid-template-columns: repeat(auto-fill, minmax(172px, 1fr)); gap: 8px; }
+.skill { position: relative; overflow: hidden; display: grid; align-content: space-between; min-height: 62px; padding: 7px 10px 10px; border-radius: 6px; background: var(--turf-2); line-height: 1.1; }
+.skill .num { color: var(--dim); font-size: 17px; }
+.skill i { position: absolute; left: 0; bottom: 0; width: 100%; height: 4px; background: var(--volt); transform-origin: left; }
+.skill.locked { background: none; box-shadow: inset 0 0 0 1px var(--line); color: var(--dim); }
+.skill.solid .skillname { color: var(--volt); font-weight: 700; }
+.skill.automatic { background: var(--volt); color: var(--night); font-weight: 700; }
+.skill.automatic .num { color: var(--night); }
+.verdict { min-height: 1.35em; font-size: 28px; }
+[data-result='good'] .ask, [data-result='good'] .verdict { color: var(--volt); }
+[data-result='bad'] .ask, [data-result='bad'] .verdict { color: var(--miss); }
+.react > .how { min-height: 52px; }
+.react > .how .prompt { font-size: 32px; }
+.gauge { position: relative; width: min(760px, 80vw); height: 44px; background: var(--turf-2); border-radius: 8px; overflow: hidden; }
+.gauge b { position: absolute; top: 0; bottom: 0; background: rgb(238 245 239 / .28); border-inline: 3px solid var(--chalk); }
+.gauge i { position: absolute; inset: 12px 0; background: var(--volt); transform: scaleX(0); transform-origin: left; }
+@media (max-width: 1000px) { .today, .maps { grid-template-columns: minmax(0, 1fr); } }

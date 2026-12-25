@@ -10,7 +10,7 @@ import type { WorldEvent } from '../sim/world';
 import { h } from './dom';
 import { glyph } from './glyphs';
 import { PitchView, poseOf } from './pitchview';
-import { Sound } from './sound';
+import type { Sound } from './sound';
 
 /** Actions that mean something on an empty pitch. The rest need team-mates or opponents. */
 const HELD = new Set(['sprint', 'controlled-sprint', 'shield', 'strafe-dribble', 'stop-ball']);
@@ -20,7 +20,6 @@ export interface PitchHost { store: SettingsStore; session: InputSession; save: 
 export class PitchScreen {
   readonly world: World;
   private readonly view = new PitchView();
-  private readonly sound = new Sound();
   private was;
   private owed = 0;
   private last = performance.now();
@@ -33,11 +32,9 @@ export class PitchScreen {
   private readonly tally = h('p', { class: 'num tally' });
   private readonly soundNote = h('p', {}, 'Click or press a key once for sound');
 
-  constructor(private readonly host: PitchHost) {
+  constructor(private readonly host: PitchHost, private readonly sound: Sound) {
     this.world = new World(cleanTuning(host.store.value.tuning));
     this.was = poseOf(this.world);
-    const unlock = (): void => { this.sound.unlock(); };
-    window.addEventListener('pointerdown', unlock); window.addEventListener('keydown', unlock);
   }
 
   mount(main: HTMLElement): void {
@@ -52,6 +49,9 @@ export class PitchScreen {
       this.tuneOpen ? this.panel(main) : null));
     this.drawTally();
   }
+
+  /** After a restored backup. */
+  reload(): void { this.world.tuning = cleanTuning(this.host.store.value.tuning); }
 
   onEvent(e: InputEvent): void {
     if (e.type === 'press' && e.button === 'up') this.world.newBall();

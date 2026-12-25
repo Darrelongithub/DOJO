@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { preview } from 'vite';
+import { CLASSIC } from '../src/config/controls-classic.ts';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
 const shots = process.argv[2];
@@ -69,12 +70,12 @@ const normalPad = async () => { // Normal pad, corrupt save
   await tap('options', 750); await tap('up'); 
   await page.locator('[data-tab=settings]').focus(); await tap('cross'); await see('Deadzone');
   await page.getByLabel('Deadzone').focus(); await tap('right'); await tap('right');
-  assert.equal(await page.locator('output').textContent(), '0.14');
+  assert.equal(await page.locator('#dz + output').textContent(), '0.14');
   await page.getByText('Test rumble').focus(); await tap('cross');
   assert.equal(await page.evaluate(() => window.testPad.rumbles), 1);
   await set([], [0.07, 0, 0.02, 0]);
   await page.getByText('Measure drift').click(); await see('Wandered 7%');
-  assert.equal(await page.locator('output').textContent(), '0.10');
+  assert.equal(await page.locator('#dz + output').textContent(), '0.10');
   await shot('6-settings');
   await page.setInputFiles('input[type=file]', { name: 'x.json', mimeType: 'application/json', buffer: Buffer.from('{"v":1}') });
   await page.locator('.toast:visible').waitFor();
@@ -85,7 +86,7 @@ const normalPad = async () => { // Normal pad, corrupt save
   await page.locator('.gate').waitFor({ state: 'hidden' });
   // Refresh keeps settings
   await page.reload(); await connect(true); await page.locator('[data-tab=settings]').click();
-  assert.equal(await page.locator('output').textContent(), '0.10');
+  assert.equal(await page.locator('#dz + output').textContent(), '0.10');
   assert.equal(await page.locator('#preset').inputValue(), 'fc27-classic-copy');
   await page.close();
 };
@@ -136,7 +137,7 @@ const keyboard = async () => {
 const pitch = async () => {
   const { page, set, tap, connect, see, shot } = await open();
   const call = () => page.locator('.call').textContent();
-  await connect(true); await page.locator('.gate').waitFor({ state: 'hidden' }); await page.waitForTimeout(400);
+  await connect(true); await page.locator('.gate').waitFor({ state: 'hidden' }); await page.locator('[data-tab=pitch]').click(); await page.waitForTimeout(400);
   await shot('9-pitch');
   // Run on goal and shoot
   await set(['r2'], [1, 0, 0, 0]); await page.waitForTimeout(900);
@@ -163,7 +164,7 @@ const pitch = async () => {
   await shot('13-tuning');
   await page.setInputFiles('.panel input[type=file]', { name: 'x.json', mimeType: 'application/json', buffer: Buffer.from('nope') }); await see('not a DOJO tuning file');
   await page.reload(); await connect(true); await page.locator('.gate').waitFor({ state: 'hidden' });
-  await page.getByText('Tune the feel').click();
+  await page.locator('[data-tab=pitch]').click(); await page.getByText('Tune the feel').click();
   assert.equal(Number(await page.locator('#tune-jogSpeed').inputValue()), jog);
   await page.getByRole('button', { name: 'Reset' }).click();
   assert.equal(await page.locator('#tune-jogSpeed').inputValue(), '5');
@@ -182,10 +183,60 @@ const pitch = async () => {
   await page.close();
 };
 
+const training = async () => {
+  const { page, set, tap, connect, see, shot } = await open();
+  await connect(true); await page.locator('.gate').waitFor({ state: 'hidden' });
+  await see('Not enough data');
+  await shot('14-train-new');
+  // Start a set from the pad alone
+  await tap('options', 750); await see('close the menus');
+  await page.locator('.starts button').first().focus(); await tap('cross');
+  const does = async (b) => {
+    const go = [1, 0, 0, 0];
+    if (b.type === 'press') { if (b.mods.length) { await set(b.mods); await page.waitForTimeout(40); } await set([...b.mods, b.button]); await page.waitForTimeout(50); }
+    if (b.type === 'state') { await set(b.hold, b.stick === 'moved' ? go : undefined); await page.waitForTimeout(b.minHoldMs + 80); }
+    if (b.type === 'tap') { await set([b.button]); await page.waitForTimeout(60); }
+    if (b.type === 'rightStick') { await set([], [0, 0, 1, 0]); await page.waitForTimeout(60); }
+    await set();
+  };
+  let rep = 0;
+  for (; rep < 20; rep++) {
+    await page.getByText(`${rep + 1} of 20`, { exact: true }).waitFor({ timeout: 6000 });
+    await page.waitForTimeout(80);
+    const name = await page.locator('.ask').textContent();
+    const a = CLASSIC.actions.find((x) => x.name === name && x.context === 'attack');
+    if (rep === 0) assert.equal(await page.locator('.how .prompt').count(), 1, 'a new skill shows its hint');
+    // Every seventh answer is deliberately wrong
+    if (rep % 7 === 3) { await does({ type: 'press', mods: [], button: a.binding.button === 'cross' ? 'circle' : 'cross' }); await see('That was'); if (rep === 3) await shot('15-forge-wrong'); } else await does(a.binding);
+  }
+  await see('17 of 20'); await shot('16-forge-done');
+  await page.getByRole('button', { name: 'Back' }).click(); await see('Work on this'); await shot('17-train-after');
+  await page.reload(); await connect(true);
+  await page.locator('[data-tab=settings]').click(); await see('20 reps saved');
+  const [dl] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Back up' }).click()]);
+  const file = (await import('node:fs')).readFileSync(await dl.path());
+  await page.evaluate(() => new Promise((r) => { const q = window.indexedDB.deleteDatabase('dojo'); q.onsuccess = q.onerror = q.onblocked = r; }));
+  await page.reload(); await connect(true); await page.locator('[data-tab=settings]').click(); await see('0 reps saved');
+  await page.setInputFiles('[aria-label="Backup file"]', { name: 'b.json', mimeType: 'application/json', buffer: file });
+  await see('20 new reps'); await see('20 reps saved');
+  // Power by feel
+  await page.locator('[data-tab=train]').click(); await page.getByText('Power by feel').click();
+  for (let i = 0; i < 3; i++) {
+    await page.getByText(`${i + 1} of 15`, { exact: true }).waitFor({ timeout: 6000 });
+    const [, name, pct] = /^(.*) at (\d+)%$/.exec(await page.locator('.ask').textContent());
+    await set([CLASSIC.actions.find((x) => x.name === name).binding.button]); await page.waitForTimeout(Number(pct) * 10 - 15); await set();
+    await page.locator('.verdict:not(:empty)').waitFor();
+    if (i === 0) await shot('18-power');
+  }
+  assert.match(await page.locator('.verdict').textContent(), /%/);
+  await connect(false); await see('Paused. Reconnect');
+  await page.close();
+};
+
 const DPAD = ['D-pad up', 'D-pad down', 'D-pad left', 'D-pad right'];
 const REST = ['L2 half, then full', 'R2 half, then full', 'Left stick, all 8 directions'];
 await Promise.all([
-  normalPad(), unknownPad(), keyboard(), pitch(),
+  normalPad(), unknownPad(), keyboard(), pitch(), training(),
   fakeTour('attack', 27_000, ['Share', 'Options', 'L3', 'R3', ...DPAD, ...REST]),
   fakeTour('defend', 13_000, ['Share', 'Options', 'L3', ...DPAD, ...REST, 'Double tap any button']),
 ]);

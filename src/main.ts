@@ -2,7 +2,9 @@ import '@fontsource/barlow-condensed/latin-500.css';
 import '@fontsource/barlow-condensed/latin-700.css';
 import '@fontsource/barlow-condensed/latin-800.css';
 import './style.css';
-import { SettingsStore } from './config/settings';
+import { median } from './coach/mastery';
+import { AttemptStore } from './coach/store';
+import { parseSettings, SettingsStore } from './config/settings';
 import type { ActionDef, Context, InputEvent } from './contracts/input';
 import { perform, rotateStick } from './input/script';
 import { InputSession } from './input/session';
@@ -13,11 +15,14 @@ import { BUTTON_NAMES, glyph, prompt } from './ui/glyphs';
 import { PadNav } from './ui/nav';
 import { PadView } from './ui/padview';
 import { download, PitchScreen } from './ui/pitch';
+import { Sound } from './ui/sound';
+import { TrainScreen } from './ui/train';
 import { ReactionTest } from './ui/reaction';
 import { openWizard } from './ui/wizard';
 
-type Tab = 'pitch' | 'live' | 'checklist' | 'reactions' | 'settings';
-const TABS: [Tab, string][] = [['pitch', 'Pitch'], ['live', 'Pad'], ['checklist', 'Checklist'], ['reactions', 'Reactions'], ['settings', 'Settings']];
+interface Backup { dojo?: unknown; settings?: unknown; attempts?: unknown }
+type Tab = 'train' | 'pitch' | 'live' | 'checklist' | 'reactions' | 'settings';
+const TABS: [Tab, string][] = [['train', 'Train'], ['pitch', 'Pitch'], ['live', 'Pad'], ['checklist', 'Checklist'], ['reactions', 'Reactions'], ['settings', 'Settings']];
 
 const root = document.querySelector<HTMLElement>('#app');
 if (!root) throw new Error('Missing #app');
@@ -25,9 +30,11 @@ let storage: Pick<Storage, 'getItem' | 'setItem'>;
 try { storage = window.localStorage; } catch { storage = { getItem: () => null, setItem: () => { throw new Error('blocked'); } }; }
 const store = new SettingsStore(storage);
 const session = new InputSession(store, new URLSearchParams(location.search).get('pad') === 'fake');
+const attempts = await AttemptStore.open();
+const sound = new Sound();
 const view = new PadView();
 const reaction = new ReactionTest();
-let tab: Tab = 'pitch';
+let tab: Tab = 'train';
 let onFrame: (() => void) | null = null;
 let closeWizard: (() => void) | null = null;
 let checkDirty = false;
@@ -65,11 +72,17 @@ function drawHint(): void {
 }
 
 // ---------- screens ----------
-const pitch = new PitchScreen({ store, session, save: (tuning) => { save({ tuning }); }, toast, nameOf, redrawn: () => { nav.ensureFocus(); } });
+const pitch = new PitchScreen({ store, session, save: (tuning) => { save({ tuning }); }, toast, nameOf, redrawn: () => { nav.ensureFocus(); } }, sound);
+const train = new TrainScreen({
+  store, session, attempts, sound, nameOf, toast, redrawn: () => { nav.ensureFocus(); },
+  leaveMenus: () => { if (nav.on) nav.toggle(false); if (document.activeElement instanceof HTMLElement) document.activeElement.blur(); },
+});
+const halted = (): boolean => nav.on || !gate.hidden || closeWizard !== null;
+function trainScreen(): void { train.mount(main); onFrame = () => { train.frame(halted()); }; }
 function pitchScreen(): void {
   if (session.engine.context !== 'attack') session.setContext('attack');
   pitch.mount(main);
-  onFrame = () => { pitch.frame(nav.on || !gate.hidden || closeWizard !== null); };
+  onFrame = () => { pitch.frame(halted()); };
 }
 
 const FEED_MAX = 7;
@@ -187,6 +200,12 @@ function checklistScreen(): void {
   };
 }
 
+/** Median of the most recent saved run. */
+function lastReaction(): number | null {
+  const last = attempts.list.findLast((a) => a.drillId === 'reaction')?.sessionId;
+  return last === undefined ? null : median(attempts.list.flatMap((a) => (a.sessionId === last && a.result === 'hit' && a.responseMs !== null ? [a.responseMs] : [])));
+}
+
 function reactionScreen(): void {
   const ask = h('div', { class: 'big ask', 'aria-live': 'assertive' });
   const line = h('p', { class: 'dim' });
@@ -210,9 +229,15 @@ function reactionScreen(): void {
     if (s.kind === 'show') ask.replaceChildren(glyph(s.button));
     if (s.kind === 'finished') {
       const r = reaction.summary();
+      const before = lastReaction();
+      const sessionId = crypto.randomUUID();
+      for (const x of reaction.reps) void attempts.add({
+        v: 1, id: crypto.randomUUID(), sessionId, at: Date.now(), drillId: 'reaction', area: 'pad-fluency', requestedActionId: `button:${x.asked}`, performedActionId: `button:${x.pressed}`,
+        result: x.asked === x.pressed ? 'hit' : 'wrong', responseMs: Math.round(x.ms), power: null, targetPower: null, hinted: false, nearMiss: null, inputs: [],
+      });
       start.textContent = 'Go again';
       ask.textContent = r.median === null ? 'No correct presses' : `${Math.round(r.median)} ms median`;
-      line.textContent = `${r.correct} of ${reaction.total} correct.${early}${r.best === null ? '' : ` Best ${Math.round(r.best)} ms.`}${r.slowest ? ` Slowest: ${BUTTON_NAMES[r.slowest.button]}, ${Math.round(r.slowest.ms)} ms.` : ''}`;
+      line.textContent = `${r.correct} of ${reaction.total} correct.${early}${r.best === null ? '' : ` Best ${Math.round(r.best)} ms.`}${r.slowest ? ` Slowest: ${BUTTON_NAMES[r.slowest.button]}, ${Math.round(r.slowest.ms)} ms.` : ''}${before === null ? '' : ` Last time: ${Math.round(before)} ms.`}`;
       results.replaceChildren(...reaction.reps.map((x) => h('div', { class: x.asked === x.pressed ? 'rep' : 'rep bad' },
         glyph(x.asked), h('span', { class: 'num' }, x.asked === x.pressed ? `${Math.round(x.ms)}` : 'wrong'))));
     }
@@ -254,6 +279,22 @@ function settingsScreen(): void {
   } });
   const exportPreset = (): void => { const p = store.preset; download(`${p.id}-copy.json`, { ...p, id: `${p.id}-copy`, name: `${p.name} copy` }); };
 
+  const speedOut = h('output', { class: 'num' }, `${store.value.targetMs} ms`);
+  const speed = h('input', { id: 'speed', type: 'range', min: 300, max: 1500, step: 50, value: store.value.targetMs, input: () => { save({ targetMs: Number(speed.value) }); speedOut.textContent = `${speed.value} ms`; } });
+  const backup = h('input', { type: 'file', accept: 'application/json,.json', class: 'visually-hidden', tabindex: -1, 'aria-label': 'Backup file', change: () => {
+    void backup.files?.[0]?.text().then(async (text) => {
+      let raw = null as Backup | null;
+      try { raw = JSON.parse(text) as Backup | null; } catch { /* handled below */ }
+      if (raw?.dojo !== 1) { toast('That is not a DOJO backup.'); return; }
+      const r = await attempts.merge(raw.attempts);
+      save(parseSettings(JSON.stringify(raw.settings ?? {})));
+      checklist.done.clear(); for (const x of store.value.checked) checklist.done.add(x);
+      pitch.reload(); session.refresh(); show('settings');
+      toast(`Restored. ${r.added} new reps${r.skipped ? `, ${r.skipped} skipped as duplicates or damaged` : ''}.`);
+    });
+    backup.value = '';
+  } });
+
   const pad = session.pad;
   const mapped = pad ? pad.id in store.value.mappings : false;
   const padText = pad ? `${pad.id}. ${mapped ? 'Using your own button setup.' : pad.mapping === 'standard' ? 'Chrome knows this pad.' : 'Not set up yet.'}` : 'No pad connected.';
@@ -270,6 +311,10 @@ function settingsScreen(): void {
     h('section', {}, h('h2', {}, 'Controls'), h('div', { class: 'row' }, h('label', { for: 'preset' }, 'Preset'), pick),
       h('p', { class: 'dim' }, 'Your game uses different buttons? Export this, edit the file, import it back.'),
       h('div', { class: 'row' }, h('button', { click: exportPreset }, 'Export'), h('button', { click: () => { file.click(); } }, 'Import'), file)),
+    h('section', {}, h('h2', {}, 'Training'), h('div', { class: 'row' }, h('label', { for: 'speed' }, 'Target time'), speed, speedOut),
+      h('p', { class: 'dim' }, 'For a plain button. Combos get a bit more.')),
+    h('section', {}, h('h2', {}, 'Your progress'), h('p', { class: 'dim' }, `${attempts.list.length} reps saved in this browser. Clearing its data deletes them, so back up now and then.`),
+      h('div', { class: 'row' }, h('button', { click: () => { download('dojo-backup.json', { dojo: 1, settings: store.value, attempts: attempts.list }); } }, 'Back up'), h('button', { click: () => { backup.click(); } }, 'Restore'), backup)),
     session.fake ? h('section', {}, h('h2', {}, 'Fake pad'), h('div', { class: 'row' }, h('button', { click: () => { fakeTour(session.engine.context); show('live'); } }, 'Play every input'))) : null));
   onFrame = null;
 }
@@ -277,11 +322,12 @@ function settingsScreen(): void {
 function show(next: Tab): void {
   tab = next;
   if (next !== 'reactions') reaction.stop();
+  if (next !== 'train') train.leave();
   drift = null;
   for (const b of tabs.querySelectorAll('button')) {
     if (b.dataset['tab'] === next) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
   }
-  ({ pitch: pitchScreen, live: liveScreen, checklist: checklistScreen, reactions: reactionScreen, settings: settingsScreen })[next]();
+  ({ train: trainScreen, pitch: pitchScreen, live: liveScreen, checklist: checklistScreen, reactions: reactionScreen, settings: settingsScreen })[next]();
   nav.ensureFocus();
 }
 
@@ -340,6 +386,7 @@ session.on((e) => {
   if (tab === 'pitch' && (!menus || e.type === 'actionEnd')) pitch.onEvent(e);
   if (menus) return;
   checklist.onEvent(e);
+  if (tab === 'train') train.onEvent(e);
   if (tab === 'live') readout(e);
   if (tab === 'reactions') reaction.onEvent(e);
 });
@@ -363,6 +410,6 @@ function draw(): void {
 
 drawHint();
 drawStatus(session.status);
-show('pitch');
+show('train');
 session.start();
 requestAnimationFrame(draw);

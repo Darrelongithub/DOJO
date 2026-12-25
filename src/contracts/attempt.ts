@@ -14,6 +14,11 @@ export const attemptSchema = z.object({
   result: z.enum(['hit', 'wrong', 'slow', 'missed', 'cancelled']),
   responseMs: z.number().min(0).nullable(),
   power: z.number().min(0).max(1).nullable(),
+  targetPower: z.number().min(0).max(1).nullable(),
+  /** The answer was on screen, so this does not count towards mastery. */
+  hinted: z.boolean(),
+  /** What the recogniser said went wrong, when it knew. */
+  nearMiss: z.object({ reason: z.enum(['late-modifier', 'early-release', 'slow-sequence', 'no-direction']), ms: z.number() }).nullable(),
   /** Button and stick events relative to the prompt, for replays and confusion analysis. */
   inputs: z.array(z.object({ dt: z.number(), kind: z.string(), detail: z.string() })).max(200),
 });
