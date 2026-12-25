@@ -7,8 +7,8 @@
     "node": ">=22.12.0"
   },
   "scripts": {
-    "dev": "vite",
-    "start": "vite build && vite preview",
+    "dev": "VITE_CONFIG_NATIVE_IGNORE_WARNING=true vite",
+    "start": "export VITE_CONFIG_NATIVE_IGNORE_WARNING=true; vite build && vite preview",
     "build": "vite build",
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
