@@ -1,0 +1,143 @@
+// Drives the built app in Chromium with a simulated pad behind navigator.getGamepads().
+// Needs Playwright available; not part of `npm run check`. Usage: npm run build && npm run e2e [screenshot-dir]
+import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
+import { preview } from 'vite';
+
+const { chromium } = createRequire(import.meta.url)('playwright');
+const shots = process.argv[2];
+const server = await preview({ preview: { port: 4179 }, logLevel: 'error' });
+const browser = await chromium.launch();
+const NAMES = ['cross', 'circle', 'square', 'triangle', 'l1', 'r1', 'l2', 'r2', 'share', 'options', 'l3', 'r3', 'up', 'down', 'left', 'right', 'ps', 'touch'];
+const errors = [];
+
+async function open(mapping = 'standard', saved = null) {
+  const page = await browser.newPage({ viewport: { width: 1536, height: 730 }, deviceScaleFactor: 2 });
+  page.on('pageerror', (e) => errors.push(String(e)));
+  page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+  await page.addInitScript(({ mapping, saved }) => {
+    if (saved !== null && !window.sessionStorage.seeded) { window.localStorage.setItem('dojo.settings', saved); window.sessionStorage.seeded = '1'; }
+    const pad = { id: 'Wireless Controller (Vendor: 054c Product: 09cc)', index: 0, connected: true, mapping, axes: [0, 0, 0, 0], buttons: Array.from({ length: 18 }, () => ({ value: 0, pressed: false })), rumbles: 0 };
+    pad.vibrationActuator = { playEffect: async () => { pad.rumbles++; } };
+    // The DualShock's motion sensors, which must be ignored.
+    const motion = { id: 'Motion Sensors', index: 1, connected: true, mapping: '', axes: [0, 1, 0, 0, 0, 0], buttons: [] };
+    window.testPad = pad; window.testOn = false;
+    navigator.getGamepads = () => (window.testOn ? [pad, motion] : [null, null]);
+  }, { mapping, saved });
+  await page.goto('http://localhost:4179/');
+  const set = (down = [], axes = [0, 0, 0, 0]) => page.evaluate(({ down, axes, NAMES }) => {
+    window.testPad.buttons = NAMES.map((n) => ({ value: down.includes(n) ? 1 : 0, pressed: down.includes(n) }));
+    window.testPad.axes = axes;
+  }, { down, axes, NAMES });
+  const tap = async (b, ms = 50) => { await set(Array.isArray(b) ? b : [b]); await page.waitForTimeout(ms); await set(); await page.waitForTimeout(50); };
+  const connect = (on) => page.evaluate((v) => { window.testOn = v; }, on);
+  const see = (t) => page.getByText(t, { exact: false }).first().waitFor({ timeout: 3000 });
+  const shot = async (n) => { if (shots) await page.screenshot({ path: `${shots}/${n}.png` }); };
+  return { page, set, tap, connect, see, shot };
+}
+
+const normalPad = async () => { // Normal pad, corrupt save
+  const { page, set, tap, connect, see, shot } = await open('standard', '{"deadzone":"lots","checked":7');
+  await see('Press any button');
+  await shot('1-gate');
+  await set(['cross']); await connect(true); await page.waitForTimeout(60); await set(); await page.waitForTimeout(60);
+  await see('Do something');
+  await set(['r1']); await page.waitForTimeout(60);
+  await set(['r1', 'circle', 'r2'], [0.8, -0.5, 0, 0]); await page.waitForTimeout(450);
+  assert.equal(await page.locator('.side .big').textContent(), 'Finesse shot');
+  const box = await page.evaluate(() => [document.documentElement.scrollHeight, window.innerHeight]);
+  assert.ok(box[0] <= box[1], `live screen scrolls: ${box}`);
+  await shot('2-live');
+  await set(); await page.waitForTimeout(80);
+  await set(['circle']); await page.waitForTimeout(40); await set(['circle', 'r1']); await page.waitForTimeout(40); await set(); await page.waitForTimeout(40);
+  await see('Almost Finesse shot: the modifier came');
+  // Menus entirely from the pad: Checklist, then Reactions
+  await tap('options', 750); await see('back to the lab');
+  await tap('right'); await tap('cross'); await see('working');
+  await shot('3-checklist');
+  await tap('right'); await tap('cross'); await see('How fast are your hands');
+  await tap('down'); await tap('cross'); await see('Rep 1 of 12');
+  assert.equal(await page.evaluate(() => document.body.classList.contains('menus')), false);
+  for (let i = 0; i < 12; i++) {
+    const name = await page.locator('.ask > .glyph').getAttribute('aria-label', { timeout: 5000 });
+    await page.waitForTimeout(180);
+    if (i === 3) await shot('4-reaction');
+    await tap(i === 5 ? (name === 'Cross' ? 'circle' : 'cross') : name.toLowerCase());
+  }
+  await see('11 of 12 correct');
+  await shot('5-results');
+  await tap('options', 750); await tap('up'); 
+  await page.locator('[data-tab=settings]').focus(); await tap('cross'); await see('Deadzone');
+  await page.getByLabel('Deadzone').focus(); await tap('right'); await tap('right');
+  assert.equal(await page.locator('output').textContent(), '0.14');
+  await page.getByText('Test rumble').focus(); await tap('cross');
+  assert.equal(await page.evaluate(() => window.testPad.rumbles), 1);
+  await set([], [0.07, 0, 0.02, 0]);
+  await page.getByText('Measure drift').click(); await see('Wandered 7%');
+  assert.equal(await page.locator('output').textContent(), '0.10');
+  await shot('6-settings');
+  await page.setInputFiles('input[type=file]', { name: 'x.json', mimeType: 'application/json', buffer: Buffer.from('{"v":1}') });
+  await page.locator('.toast:visible').waitFor();
+  const [dl] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Export' }).click()]);
+  await page.setInputFiles('input[type=file]', await dl.path().then(async (p) => ({ name: 'copy.json', mimeType: 'application/json', buffer: (await import('node:fs')).readFileSync(p) })));
+  await see('Now using FC 27 Classic copy');
+  await set(['l2']); await connect(false); await see('Paused. Reconnect'); await set(); await connect(true);
+  await page.locator('.gate').waitFor({ state: 'hidden' });
+  // Refresh keeps settings
+  await page.reload(); await connect(true); await page.locator('[data-tab=settings]').click();
+  assert.equal(await page.locator('output').textContent(), '0.10');
+  assert.equal(await page.locator('#preset').inputValue(), 'fc27-classic-copy');
+  await page.close();
+};
+
+const unknownPad = async () => { // Unknown pad goes through the wizard, buttons shuffled by one
+  const { page, set, connect, see, shot } = await open('');
+  await connect(true); await see('1 of 20');
+  await page.waitForTimeout(250);
+  await shot('7-wizard');
+  for (let i = 0; i < 20; i++) {
+    const axes = [0, 0, 0, 0];
+    if (i >= 16) axes[i - 16] = 1;
+    await set(i < 16 ? [NAMES[(i + 1) % 16]] : [], axes); await page.waitForTimeout(80);
+    await set(); await page.waitForTimeout(450);
+  }
+  await see('Every button is set');
+  await set(['square']); await page.waitForTimeout(60); await set(); // physical slot 2 was taught as Circle
+  await see('Shoot');
+  await page.close();
+};
+
+const fakeTour = async (c, wait, expected) => { // Fake pad runs every scripted input for both control sets; keyboard fallback works
+  const { page, shot } = await open();
+  await page.goto('http://localhost:4179/?pad=fake');
+  await page.locator(`[data-context=${c}]`).click();
+  await page.locator('[data-tab=settings]').click(); await page.getByText('Play every input').click();
+  await page.locator('[data-tab=checklist]').click(); await page.waitForTimeout(wait);
+  // Not in the tour: buttons no action uses, half-pressed triggers, a full left-stick sweep.
+  const missing = await page.locator('.groups li:not(.done) > span:nth-child(2)').allTextContents();
+  assert.deepEqual(missing, expected);
+  const box = await page.evaluate(() => [document.documentElement.scrollHeight, window.innerHeight]);
+  assert.ok(box[0] <= box[1], `checklist scrolls: ${box}`);
+  await shot(`8-checklist-${c}`);
+  await page.close();
+};
+
+const keyboard = async () => {
+  const { page, see } = await open();
+  await page.keyboard.down('k'); await page.waitForTimeout(60); await page.keyboard.up('k'); await page.waitForTimeout(60);
+  await page.keyboard.down('q'); await page.waitForTimeout(40); await page.keyboard.down('l'); await page.waitForTimeout(80); await page.keyboard.up('l'); await page.keyboard.up('q');
+  await see('Chip shot');
+  await page.close();
+};
+
+const DPAD = ['D-pad up', 'D-pad down', 'D-pad left', 'D-pad right'];
+const REST = ['L2 half, then full', 'R2 half, then full', 'Left stick, all 8 directions'];
+await Promise.all([
+  normalPad(), unknownPad(), keyboard(),
+  fakeTour('attack', 27_000, ['Share', 'Options', 'L3', 'R3', ...DPAD, ...REST]),
+  fakeTour('defend', 13_000, ['Share', 'Options', 'L3', ...DPAD, ...REST, 'Double tap any button']),
+]);
+assert.deepEqual(errors, []);
+await browser.close(); await server.close();
+console.log('Pad Lab end-to-end passed.');
+process.exit(0);
