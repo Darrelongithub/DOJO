@@ -92,7 +92,7 @@ export class PowerLab {
     const attempt: Attempt = {
       v: 1, id: this.hooks.id(), sessionId: this.sessionId, at: Math.round(this.hooks.wallClock()), drillId: POWER, area: 'pad-fluency',
       requestedActionId: s.action.id, performedActionId: performed, result, responseMs: Math.max(0, Math.round((s.heldSince ?? t) - s.shownAt)),
-      power, targetPower: s.target, hinted: s.level.bar === 'shown', nearMiss: null, inputs: [],
+      power, targetPower: s.target, targetMs: null, hinted: s.level.bar === 'shown', nearMiss: null, inputs: [],
     };
     this.done.push(attempt);
     this.hooks.record(attempt);

@@ -233,7 +233,7 @@ function reactionScreen(): void {
       const sessionId = crypto.randomUUID();
       for (const x of reaction.reps) void attempts.add({
         v: 1, id: crypto.randomUUID(), sessionId, at: Date.now(), drillId: 'reaction', area: 'pad-fluency', requestedActionId: `button:${x.asked}`, performedActionId: `button:${x.pressed}`,
-        result: x.asked === x.pressed ? 'hit' : 'wrong', responseMs: Math.round(x.ms), power: null, targetPower: null, hinted: false, nearMiss: null, inputs: [],
+        result: x.asked === x.pressed ? 'hit' : 'wrong', responseMs: Math.round(x.ms), power: null, targetPower: null, targetMs: null, hinted: false, nearMiss: null, inputs: [],
       });
       start.textContent = 'Go again';
       ask.textContent = r.median === null ? 'No correct presses' : `${Math.round(r.median)} ms median`;

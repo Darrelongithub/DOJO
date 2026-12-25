@@ -27,6 +27,15 @@ Unit tests cover every action at 4 ms and 16.7 ms sampling, near misses, overlap
 2. Refresh the page. Your numbers should still be there.
 3. Do another set. The ones you missed should come up more.
 4. Do Power by feel until the bar disappears.
+5. Once three moves are ready, play Chains and Pressure. Is the clock too harsh, too soft or about right?
+
+## How the overload works
+
+- **Combos:** the first 10 hint-free tries of a move set your target, just under your own median. After every 10 more, 8 or more inside it tightens it by 7%; 4 or fewer eases it by 7%. "Solid" still uses the fixed Target time in Settings.
+- **Chains:** 2 to 4 moves in a row over nine levels. Seven of eight inside the time moves up, three or fewer moves down.
+- **Pressure:** three lives, no hints, and the clock shrinks 6% for every four you survive. The coach points out moves that are fine when calm but fail here.
+- Chains and pressure open once three moves on that side are 80% right over 10 tries.
+- These step sizes are first guesses, checked only with simulated players.
 
 ## Not verified
 

@@ -152,3 +152,12 @@ button.second { font-size: 24px; padding: 10px 22px; }
 .gauge b { position: absolute; top: 0; bottom: 0; background: rgb(238 245 239 / .28); border-inline: 3px solid var(--chalk); }
 .gauge i { position: absolute; inset: 12px 0; background: var(--volt); transform: scaleX(0); transform-origin: left; }
 @media (max-width: 1000px) { .today, .maps { grid-template-columns: minmax(0, 1fr); } }
+.starts .switch button { flex: 1; }
+.starts p { max-width: 340px; font-size: 18px; line-height: 1.2; }
+.ask .then { color: var(--dim); font-size: .5em; font-weight: 500; margin: 0 .3em; }
+.ask .did { color: var(--volt); }
+.chain .ask { font-size: clamp(36px, 4vw, 60px); min-height: 140px; }
+.chain .how { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 40px; }
+.chain > .how .prompt { font-size: 24px; }
+.clock { height: 20px; }
+.clock i { inset: 0; transform: scaleX(1); }

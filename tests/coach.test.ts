@@ -1,7 +1,9 @@
 import 'fake-indexeddb/auto';
 import { describe, expect, it } from 'vitest';
-import { Forge } from '../src/coach/forge';
-import { buildSkills, FORGE, hintDelay, notes, pickSkill, reportAll, weights } from '../src/coach/mastery';
+import { CALM, Forge } from '../src/coach/forge';
+import { CHAIN, chainLevel, clash, pickChain, PRESSURE, pressureBest, pressureLimit, pressureNote } from '../src/coach/overload';
+import { attemptSchema } from '../src/contracts/attempt';
+import { buildSkills, FORGE, hintDelay, notes, pace, pickSkill, reportAll, weights } from '../src/coach/mastery';
 import { POWER, powerBias, PowerLab, powerLevel } from '../src/coach/power';
 import { AttemptStore } from '../src/coach/store';
 import { CLASSIC } from '../src/config/controls-classic';
@@ -16,7 +18,7 @@ const NOW = 100 * DAY;
 let n = 0;
 const make = (over: Partial<Attempt> = {}): Attempt => ({
   v: 1, id: `a${++n}`, sessionId: 's', at: NOW, drillId: FORGE, area: 'pad-fluency', requestedActionId: 'shot', performedActionId: 'shot',
-  result: 'hit', responseMs: 500, power: null, targetPower: null, hinted: false, nearMiss: null, inputs: [], ...over,
+  result: 'hit', responseMs: 500, power: null, targetPower: null, targetMs: null, hinted: false, nearMiss: null, inputs: [], ...over,
 });
 const many = (count: number, over: Partial<Attempt> = {}): Attempt[] => Array.from({ length: count }, () => make(over));
 const skills = buildSkills(CLASSIC, 700);
@@ -99,14 +101,13 @@ describe('coach notes', () => {
 });
 
 /** Runs the real recogniser into the real drill. */
-function play(want: string, segments: Segment[]): Attempt | undefined {
-  const a = action(want);
-  const skill = skills.find((s) => s.action.id === want);
-  if (!skill) throw new Error(want);
-  const engine = new InputEngine({ preset: CLASSIC, context: a.context, deadzone: 0.12 });
+function play(want: string, segments: Segment[], targetMs = 1e4): Attempt | undefined {
+  const steps = want.split('>').map((id) => { const s = skills.find((x) => x.action.id === id); if (!s) throw new Error(id); return s; });
+  const context = steps[0]?.action.context ?? 'attack';
+  const engine = new InputEngine({ preset: CLASSIC, context, deadzone: 0.12 });
   const out: Attempt[] = [];
-  const forge = new Forge({ next: () => ({ skill, hintDelay: null }), record: (x) => out.push(x), id: () => `f${++n}`, wallClock: () => NOW });
-  forge.start(0, CLASSIC.actions.filter((x) => x.context === a.context), 1);
+  const forge = new Forge({ next: () => ({ steps, hintDelay: null, targetMs, limitMs: 6000 }), record: (x) => out.push(x), id: () => `f${++n}`, wallClock: () => NOW });
+  forge.start(0, CLASSIC.actions.filter((x) => x.context === context), { ...CALM, total: 1 });
   let t = 0;
   const tick = (s?: Segment): void => { t += 4; const f = frameAt(t, s); for (const e of engine.step(f)) forge.onEvent(e); if (t % 16 === 0) forge.frame(t, !s?.down?.length && !s?.left && !s?.right); };
   while (forge.state.kind !== 'ask' || forge.state.shownAt === null) tick();
@@ -133,6 +134,81 @@ describe('combo forge', () => {
   });
   it('allows L2 to land before R2', () => { expect(play('sprint-jockey', [{ ms: 200, down: ['l2'] }, { ms: 200, down: ['l2', 'r2'] }])).toMatchObject({ result: 'hit' }); });
   it('times out', () => { expect(play('shot', [])).toMatchObject({ result: 'missed', performedActionId: null, responseMs: null }); });
+});
+
+describe('chains', () => {
+  const all = (c: 'attack' | 'defend'): ActionDef[] => CLASSIC.actions.filter((a) => a.context === c);
+  const known = reportAll(skills, skills.flatMap((s) => many(20, { requestedActionId: s.action.id })), NOW);
+  it('every chain the picker can offer is really playable', () => {
+    let seed = 5; const rnd = (): number => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    for (const c of ['attack', 'defend'] as const) for (let i = 0; i < 400; i++) {
+      const chain = pickChain(known, c, 2 + (i % 3), null, rnd);
+      if (!chain) throw new Error('no chain');
+      const id = chain.map((r) => r.skill.action.id).join('>');
+      expect(play(id, chain.flatMap((r) => perform(r.skill.action.binding))), id).toMatchObject({ result: 'hit', requestedActionId: id });
+    }
+  });
+  it('knows which moves would blur together', () => {
+    expect(clash(action('shot'), action('shot'), all('attack'))).toBe(true);
+    expect(clash(action('shot'), action('ground-pass'), all('attack'))).toBe(true);
+    expect(clash(action('ground-pass'), action('shot'), all('attack'))).toBe(false);
+    expect(clash(action('finesse-shot'), action('ground-pass'), all('attack'))).toBe(false);
+  });
+  it('fails on a wrong move halfway', () => {
+    expect(play('ground-pass>through-pass', [...perform(action('ground-pass').binding), ...perform(action('shot').binding)])).toMatchObject({ result: 'wrong', performedActionId: 'shot' });
+  });
+  it('accepts a hold you were already doing', () => {
+    expect(play('switch-player>jockey>standing-tackle', [{ ms: 100, down: ['l2'] }, { ms: 60, down: ['l2', 'l1'] }, { ms: 60, down: ['l2'] }, { ms: 60, down: ['l2', 'circle'] }])).toMatchObject({ result: 'hit' });
+  });
+  it('is slow, not right, past the target', () => { expect(play('ground-pass>shot', [{ ms: 400 }, ...perform(action('ground-pass').binding), ...perform(action('shot').binding)], 500)).toMatchObject({ result: 'slow' }); });
+  it('needs three known moves', () => { expect(pickChain(reportAll(skills, many(20), NOW), 'attack', 2, null, () => 0.5)).toBeNull(); });
+  it('gets longer and faster, and backs off', () => {
+    const c = (k: number, result: 'hit' | 'slow'): Attempt[] => many(k, { drillId: CHAIN, result });
+    expect(chainLevel([])).toMatchObject({ level: 1, length: 2 });
+    expect(chainLevel(c(24, 'hit'))).toMatchObject({ level: 4, length: 3 });
+    expect(chainLevel([...c(24, 'hit'), ...c(8, 'slow')]).level).toBe(3);
+  });
+});
+
+describe('overload', () => {
+  const at = (k: number, responseMs: number): Attempt[] => many(k, { responseMs });
+  it('starts from your own speed', () => { expect(pace(at(10, 900), 700)).toBe(873); expect(pace(at(10, 500), 700)).toBe(485); });
+  it('tightens while you beat it, holds when you are on the edge, eases when you drop', () => {
+    const start = pace(at(10, 600), 700);
+    expect(pace([...at(10, 600), ...at(10, 500)], 700)).toBeLessThan(start);
+    expect(pace([...at(10, 600), ...at(6, 500), ...at(4, 800)], 700)).toBe(start);
+    expect(pace([...at(10, 600), ...at(10, 800)], 700)).toBeGreaterThan(start);
+  });
+  it('settles just under a steady player\'s speed instead of running away', () => {
+    let seed = 9; const rnd = (): number => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    const p = pace(Array.from({ length: 600 }, () => make({ responseMs: 450 + rnd() * 200 })), 700);
+    expect(p).toBeGreaterThan(500); expect(p).toBeLessThan(680);
+  });
+  it('never goes past the limits', () => { expect(pace(at(2000, 10), 700)).toBe(350); expect(pace(many(500, { result: 'wrong' }), 700)).toBe(1400); });
+  it('pressure shortens the time as you survive', () => {
+    const r = report(many(20), 'shot');
+    expect(pressureLimit(r, 8)).toBeLessThan(pressureLimit(r, 0));
+    expect(pressureLimit(r, 1000)).toBe(Math.round(r.paceMs * 0.9));
+  });
+  it('remembers the best run and spots moves that crack', () => {
+    const hot = [...many(4, { drillId: PRESSURE, sessionId: 'x' }), ...many(6, { drillId: PRESSURE, sessionId: 'x', result: 'missed' })];
+    const log = [...many(20), ...hot];
+    expect(pressureBest(log, 'attack')).toBe(4);
+    expect(pressureBest(log, 'attack', 'x')).toBe(0);
+    expect(pressureNote(log, reportAll(skills, log, NOW), (i) => action(i).name)?.text).toBe('Shoot: 100% when calm, but only 4 of 10 under pressure.');
+  });
+  it('ends a pressure round when the lives run out', () => {
+    const skill = skills[0]; if (!skill) throw new Error();
+    const f = new Forge({ next: () => ({ steps: [skill], hintDelay: null, targetMs: 100, limitMs: 100 }), record: () => undefined, id: () => 'i', wallClock: () => NOW });
+    f.start(0, [], { ...CALM, drill: PRESSURE, total: Infinity, lives: 3 });
+    for (let t = 0; t < 20_000 && f.state.kind !== 'finished'; t += 16) f.frame(t, true);
+    expect(f.state.kind).toBe('finished');
+    expect(f.done).toHaveLength(3);
+  });
+  it('still reads reps saved before targets were recorded', () => {
+    const old: Partial<Attempt> = make(); delete old.targetMs;
+    expect(attemptSchema.parse(old).targetMs).toBeNull();
+  });
 });
 
 describe('power lab', () => {

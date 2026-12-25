@@ -22,6 +22,8 @@ export interface Report {
   /** Over the last 20 tries without a hint; null before the first. */
   accuracy: number | null;
   medianMs: number | null;
+  /** The time you are being pushed towards right now. */
+  paceMs: number;
   due: boolean;
   /** What you usually do instead, and the usual reason, over recent tries. */
   mixUp: { actionId: string; count: number; of: number } | null;
@@ -55,13 +57,35 @@ export function median(v: number[]): number | null {
   return s.length % 2 ? (s[m] ?? 0) : ((s[m - 1] ?? 0) + (s[m] ?? 0)) / 2;
 }
 export function isCorrect(a: Attempt): boolean { return a.result === 'hit' || a.result === 'slow'; }
-const times = (list: Attempt[]): number[] => list.flatMap((a) => (isCorrect(a) && a.responseMs !== null ? [a.responseMs] : []));
+const times = (list: readonly Attempt[]): number[] => list.flatMap((a) => (isCorrect(a) && a.responseMs !== null ? [a.responseMs] : []));
 
 function passes(window: Attempt[], targetMs: number): boolean {
   if (window.length < WINDOW || window.filter(isCorrect).length < WINDOW * PASS) return false;
   const m = median(times(window));
   return m !== null && m <= targetMs;
 }
+
+const BLOCK = 10;
+/**
+ * Progressive overload. Starts from your own speed, then after every ten hint-free tries:
+ * eight or more right and inside the target tightens it 7%, four or fewer eases it 7%.
+ * Solid still means the fixed base target, so getting faster never takes a skill away from you.
+ */
+export function pace(tries: readonly Attempt[], baseMs: number): number {
+  const keep = (v: number): number => Math.max(baseMs * 0.5, Math.min(baseMs * 2, v));
+  if (tries.length < BLOCK) return Math.round(baseMs * 1.5);
+  const start = median(times(tries.slice(0, BLOCK)));
+  let target = keep(start === null ? baseMs * 2 : start * 0.97);
+  for (let i = BLOCK; i + BLOCK <= tries.length; i += BLOCK) {
+    let good = 0;
+    for (let j = i; j < i + BLOCK; j++) { const a = tries[j]; if (a && isCorrect(a) && a.responseMs !== null && a.responseMs <= target) good++; }
+    target = keep(good >= 8 ? target * 0.93 : good <= 4 ? target * 1.07 : target);
+  }
+  return Math.round(target);
+}
+
+/** Known well enough to be used under pressure and in chains. */
+export function isReady(r: Report): boolean { return r.tries >= 10 && (r.accuracy ?? 0) >= 0.8; }
 
 export function reportAll(skills: Skill[], attempts: readonly Attempt[], now: number): Map<string, Report> {
   const by = new Map<string, Attempt[]>();
@@ -100,6 +124,7 @@ export function reportAll(skills: Skill[], attempts: readonly Attempt[], now: nu
       skill, state, tries: all.length, due,
       accuracy: recent.length ? recent.filter(isCorrect).length / recent.length : null,
       medianMs: median(times(recent)),
+      paceMs: pace(all, skill.targetMs),
       mixUp: top ? { actionId: top[0], count: top[1], of: recent.length } : null,
       slip: slip ? { reason: slip[0], count: slip[1].length, medianMs: Math.round(median(slip[1]) ?? 0) } : null,
     }];
@@ -117,7 +142,7 @@ export function weights(reports: Map<string, Report>, context: Context): Map<str
     const id = r.skill.action.id;
     if (r.state === 'locked' || (r.state === 'learning' && !focus.has(id))) { out.set(id, 0); continue; }
     if (r.state !== 'learning') { out.set(id, r.due ? 4 : r.state === 'solid' ? 0.4 : 0.15); continue; }
-    const slow = r.medianMs === null ? 0 : Math.min(2, Math.max(0, r.medianMs / r.skill.targetMs - 1));
+    const slow = r.medianMs === null ? 0 : Math.min(2, Math.max(0, r.medianMs / r.paceMs - 1));
     out.set(id, 2 + (r.accuracy === null ? 0 : (1 - r.accuracy) * 6) + slow * 2);
   }
   // Two things you mix up need to be practised against each other.

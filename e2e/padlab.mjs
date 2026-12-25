@@ -183,6 +183,58 @@ const pitch = async () => {
   await page.close();
 };
 
+const bot = (page, set) => async (b) => {
+  const go = [1, 0, 0, 0];
+  if (b.type === 'press') { if (b.mods.length) { await set(b.mods); await page.waitForTimeout(40); } await set([...b.mods, b.button]); await page.waitForTimeout(50); }
+  if (b.type === 'sequence') { const l = b.needsDirection ? go : undefined; await set([b.first], l); await page.waitForTimeout(40); await set([], l); await page.waitForTimeout(40); await set([b.then], l); await page.waitForTimeout(40); }
+  if (b.type === 'state') { await set(b.hold, b.stick === 'moved' ? go : undefined); await page.waitForTimeout(b.minHoldMs + 80); }
+  if (b.type === 'tap') { await set([b.button]); await page.waitForTimeout(60); }
+  if (b.type === 'rightStick') { await set([], [0, 0, 1, 0]); await page.waitForTimeout(60); }
+  await set();
+};
+
+const overload = async () => {
+  const { page, set, connect, see, shot } = await open();
+  await connect(true); await page.locator('.gate').waitFor({ state: 'hidden' });
+  // A player who already knows three defending moves
+  const attempts = ['standing-tackle', 'slide-tackle', 'switch-player'].flatMap((id, k) => Array.from({ length: 12 }, (_, i) => ({
+    v: 1, id: `${id}${i}`, sessionId: 'old', at: Date.now() - 1e6 + k * 100 + i, drillId: 'combo-forge', area: 'defending', requestedActionId: id, performedActionId: id,
+    result: 'hit', responseMs: 600, power: null, targetPower: null, hinted: false, nearMiss: null, inputs: [],
+  })));
+  await page.locator('[data-tab=settings]').click();
+  await page.setInputFiles('[aria-label="Backup file"]', { name: 'b.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({ dojo: 1, attempts })) });
+  await see('36 new reps');
+  await page.locator('[data-tab=train]').click();
+  await page.getByRole('button', { name: 'Attacking', exact: true }).click(); assert.ok(await page.getByRole('button', { name: /^Chains/ }).isDisabled());
+  await page.getByRole('button', { name: 'Defending', exact: true }).click(); await see('aim 582');
+  const does = bot(page, set);
+  const move = (name) => CLASSIC.actions.find((x) => x.name === name && x.context === 'defend').binding;
+  await page.getByRole('button', { name: /^Chains/ }).click();
+  for (let i = 0; i < 3; i++) {
+    await page.getByText(`${i + 1} of 12`, { exact: true }).waitFor({ timeout: 6000 }); await page.waitForTimeout(60);
+    const names = await page.locator('.ask span:not(.then)').allTextContents();
+    assert.equal(names.length, 2);
+    if (i === 0) await shot('19-chain');
+    for (const n of names) { await does(move(n)); await page.waitForTimeout(30); }
+    await page.locator('[data-result=good], [data-result=slow]').waitFor();
+  }
+  await page.getByRole('button', { name: 'Stop' }).click();
+  // Survive five, then stand still until it is over
+  await page.getByRole('button', { name: /^Pressure/ }).click();
+  for (let i = 0; i < 5; i++) {
+    await page.locator('.ask').filter({ hasNotText: 'Hands ready' }).waitFor();
+    await page.locator('.react[data-result=""]').getByText(`${i} survived. 3 lives`).waitFor({ timeout: 4000 });
+    await page.waitForTimeout(40);
+    if (i === 2) await shot('20-pressure');
+    await does(move(await page.locator('.ask').textContent()));
+  }
+  await page.getByText('Last life').waitFor({ timeout: 8000 });
+  await page.getByText('That is your first score to beat.').waitFor({ timeout: 8000 });
+  assert.equal(await page.locator('.big').textContent(), '5 survived'); await shot('21-pressure-over');
+  await page.getByRole('button', { name: 'Back' }).click(); await see('Pressure, best 5'); await shot('22-train');
+  await page.close();
+};
+
 const training = async () => {
   const { page, set, tap, connect, see, shot } = await open();
   await connect(true); await page.locator('.gate').waitFor({ state: 'hidden' });
@@ -190,15 +242,9 @@ const training = async () => {
   await shot('14-train-new');
   // Start a set from the pad alone
   await tap('options', 750); await see('close the menus');
-  await page.locator('.starts button').first().focus(); await tap('cross');
-  const does = async (b) => {
-    const go = [1, 0, 0, 0];
-    if (b.type === 'press') { if (b.mods.length) { await set(b.mods); await page.waitForTimeout(40); } await set([...b.mods, b.button]); await page.waitForTimeout(50); }
-    if (b.type === 'state') { await set(b.hold, b.stick === 'moved' ? go : undefined); await page.waitForTimeout(b.minHoldMs + 80); }
-    if (b.type === 'tap') { await set([b.button]); await page.waitForTimeout(60); }
-    if (b.type === 'rightStick') { await set([], [0, 0, 1, 0]); await page.waitForTimeout(60); }
-    await set();
-  };
+  assert.ok(await page.getByRole('button', { name: /^Pressure/ }).isDisabled());
+  await page.getByRole('button', { name: 'Combos', exact: true }).focus(); await tap('cross');
+  const does = bot(page, set);
   let rep = 0;
   for (; rep < 20; rep++) {
     await page.getByText(`${rep + 1} of 20`, { exact: true }).waitFor({ timeout: 6000 });
@@ -236,7 +282,7 @@ const training = async () => {
 const DPAD = ['D-pad up', 'D-pad down', 'D-pad left', 'D-pad right'];
 const REST = ['L2 half, then full', 'R2 half, then full', 'Left stick, all 8 directions'];
 await Promise.all([
-  normalPad(), unknownPad(), keyboard(), pitch(), training(),
+  normalPad(), unknownPad(), keyboard(), pitch(), training(), overload(),
   fakeTour('attack', 27_000, ['Share', 'Options', 'L3', 'R3', ...DPAD, ...REST]),
   fakeTour('defend', 13_000, ['Share', 'Options', 'L3', ...DPAD, ...REST, 'Double tap any button']),
 ]);
