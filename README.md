@@ -11,7 +11,7 @@ npm install
 npm start
 ```
 
-Open http://localhost:5173 in Chrome or Chromium, connect the pad, press any button. After the install it needs no internet.
+Open http://localhost:5173 in Chrome or Chromium, connect the pad, press any button. After the install only the AI coach and clip review need the internet.
 
 **Chrome does not see the pad?** Use Chrome from an RPM. If yours is a Flatpak, it is sandboxed away from controllers; people report this fixes it, after a reboot:
 
@@ -20,6 +20,10 @@ flatpak --user override --filesystem=/run/udev:ro com.google.Chrome
 ```
 
 No pad handy: the keyboard works (keys are on the start screen), and http://localhost:5173/?pad=fake adds a scripted pad in Settings.
+
+## Optional: AI coach
+
+`cp .env.example .env`, paste a free [Groq key](https://console.groq.com/keys) (coach) and a free [Gemini key](https://aistudio.google.com/apikey) (clips). No restart needed. Never switch on billing. Without keys DOJO uses its own rule-based coach.
 
 ## Work on it
 

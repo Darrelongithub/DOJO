@@ -34,9 +34,13 @@ We wrote our own layer. No candidate explains *why* an input failed ("R1 came 40
 | [Tweakpane](https://github.com/cocopon/tweakpane) | MIT | npm, Nov 2024 | Backup |
 | [idb](https://github.com/jakearchibald/idb) | ISC | npm 8.0.4 | Use for the attempt log |
 
+## How it went
+
+The tuning panel, match AI and steering were written by hand: each needed pad navigation or football rules the candidates lack. Nothing from those repos was copied.
+
 ## In use now
 
-Zod (MIT) for checking saved and imported data. Barlow Condensed (SIL OFL 1.1), bundled so it works offline. Vite, Vitest, ESLint, TypeScript for building.
+Zod (MIT) for checking saved, imported and AI data. idb (ISC) for storage. Barlow Condensed (SIL OFL 1.1), bundled so it works offline. Vite, Vitest, ESLint, TypeScript for building.
 
 ## What Chromium's source says about this pad
 

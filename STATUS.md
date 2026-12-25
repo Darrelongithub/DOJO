@@ -1,33 +1,67 @@
 # Status
 
-**Phase 1 (controller layer, Pad Lab):** built, waiting for a test on the real pad.
-**Phase 2 (player, ball, pitch, tuning panel):** built, waiting for the feel test.
-**Phase 3 (Combo Forge, Power Lab, saved progress, rule-based coach):** built. The owner was busy and asked for work to go on without the Phase 1 and 2 tests, so all three phases still need a real pad.
-**Next:** Phase 6 pitch drills should wait for the feel test, because they are built on it. Phase 4 (AI coach) can go ahead and needs free Groq and Gemini keys to try for real.
+All eight phases in DOJO.md are built and pass the machine tests. **No real DualShock 4, real Groq or Gemini key, or real match clip has touched it yet.** The checklist below is what is left.
 
-## Feel test
+## Test it, in this order
 
-Play on the Pitch tab for five minutes. Then answer: is moving fun on its own? Do shots go where you meant? Does sprinting feel risky but worth it? Anything off, open Tune the feel, or just say what felt wrong.
+About 45 minutes. Stop at the first thing that feels wrong and write it down.
 
-## Pad test
+1. **Start.** `npm install`, `npm start`, open the page, plug in by USB, press a button. Top right should say "Pad connected".
+2. **Pad.** Pad tab, Checklist: tick everything, in both Attacking and Defending. If DOJO ever names the wrong action, that is the most important bug you can report.
+3. **Drift and rumble.** Settings: Measure drift with your hands off, then Test rumble.
+4. **Cable.** Pull it out mid-press, plug it back in. Nothing may stay stuck.
+5. **Feel.** Pitch tab, five minutes. Is moving fun? Do shots go where you meant? If not, open Tune the feel.
+6. **Placement.** Today tab, Find my level. Did it put you roughly where you belong?
+7. **Session.** Start a 10 minute session. Are drills too hard, too soft, or about right? Name the ones that are not.
+8. **Match and boss.** One 5 a side match at level 3, then The Thief.
+9. **Refresh the page.** Your numbers must still be there. Then Settings, Back up.
+10. **AI coach, optional.** Copy `.env.example` to `.env`, add a free Groq key, Coach tab, Debrief my last training.
+11. **Film, optional.** Add a free Gemini key, open a 10 second clip in Real game, press Review this. Check each time it gives you.
+12. **Match night.** Real game tab: get tasks before you go, log the match after. In the game, compare the moves with FC 27's own skill moves list.
 
-1. Plug in by USB, start DOJO, press a button.
-2. Checklist tab: do everything on the list, switching between Attacking and Defending. Goal: all 65 ticked.
-3. Settings, Measure drift with your hands off the pad. Test rumble.
-4. Pull the cable out mid-press and plug it back in. Nothing should stay stuck.
-5. Note any time DOJO names the wrong action. That matters most.
+## What is built
 
-## Checked by machine, not on hardware
+| Phase | Where |
+|---|---|
+| 1 Controller | Pad tab: live view, checklist, reactions. Remap wizard, deadzone, keyboard fallback, fake pad |
+| 2 Feel | Pitch tab, every number on a slider |
+| 3 Hands | Hands tab: combos, chains, pressure, power by feel, 22 skill moves, skill then finish |
+| 4 AI coach | Coach tab: debrief, chat, voice, weekly plan, drills it changes for you. Works from rules without a key |
+| 5 Film and journal | Real game tab: tasks, match journal, difficulty ladder, clip review, photo of the stats |
+| 6, 7 Curriculum | Drills tab: 31 drills in 8 areas. Decide tab: "What now?" and tactics. Match tab: pressure situations |
+| 8 Match | Match tab: 5, 7 or 11 a side against four styles, seven bosses. Progress tab: belts, skill map, weekly report, gap list |
 
-Unit tests cover every action at 4 ms and 16.7 ms sampling, near misses, overlaps, random mashing and an oddly wired pad. The browser test uses a simulated pad. No real DualShock 4 has touched this yet.
+## Could not be tested here
 
-## Training test
+- **The real pad**, its rumble on Fedora, and how any of it feels.
+- **Timings.** 200 ms tap or hold for L1 and R1, 400 ms for two-press moves, 120 ms near miss, and every number in Tune the feel are our guesses, not EA's.
+- **Difficulty.** Checked with a simple bot: every drill can be won at level 1 and is lost by standing still. On the higher levels the bot often scores nothing (Edge of the box, Finesse to the far post, Keep ball from level 5), so those may be too hard.
+- **Groq and Gemini for real.** Tests use invented answers. How good the coaching and clip reviews are is unknown.
+- **Voice**, because this machine has no microphone.
+- **Frame rate on the EliteBook.** Our own code takes about 1 to 2 ms per frame on the build machine, out of 16.7.
 
-1. Train tab, do two sets of combos. Get some wrong on purpose: does it name what you really did?
-2. Refresh the page. Your numbers should still be there.
-3. Do another set. The ones you missed should come up more.
-4. Do Power by feel until the bar disappears.
-5. Once three moves are ready, play Chains and Pressure. Is the clock too harsh, too soft or about right?
+## Choices made without asking
+
+- **Off-Balance Dribbling** is not trained. EA lists it for PS5, Xbox Series, PC and Switch 2 only. If your mate has a PS5, it will be in the real game.
+- **Defending comes first** in the plan, because the opponent is human and FC 27 defenders no longer tackle for you.
+- **Belts** go by your level in the twelve areas. Black also needs the last boss, which uses your own habits against you.
+- **Placement** gives a starting level per area, never a belt.
+- **Film Room sends still pictures**, cut in the browser, never sound. That also fixes the frame rate, whatever the video format.
+- **Four misses end a set.** Four good out of five moves you up a level.
+- **Pro foul** (R1 + Cross) is left out on purpose.
+- **Side camera** is the default. Settings has the view from above.
+
+## AI limits and models
+
+Checked on 25 Dec 2026. Names live in `server/models.ts`.
+
+- **Groq, free:** 100 requests a day and 10 a minute for each model ([limits](https://console.groq.com/docs/rate-limits)). The Coach tab counts them.
+- **Gemini:** DOJO.md names `gemini-3.5-flash`, which Google has [retired](https://ai.google.dev/gemini-api/docs/deprecations). DOJO uses `gemini-3.8-flash`, which is [free on the free tier](https://ai.google.dev/gemini-api/docs/pricing). **Could not verify:** its free daily limit, shown only inside your own AI Studio.
+- Keys are read by the local server only. What goes out: your statistics, your notes about yourself and your question to Groq; frames and stats photos to Gemini. Never switch on billing.
+
+## Not simulated
+
+The full list with reasons is on the Progress tab. The main ones: EA's animations, player ratings, weak foot, tiredness, weather, corner routines on the D-pad, second kickers and moving the wall.
 
 ## How the overload works
 
@@ -49,28 +83,10 @@ Unit tests cover every action at 4 ms and 16.7 ms sampling, near misses, overlap
 Which moves count as essential, and the "when to use it" lines, are our judgement, based partly on those guides. The 200 ms line between a flick and a hold is our guess.
 A move you know comes running up, left or right, because the stick follows the way your player faces.
 
-## Not verified
-
-- **Controls:** the list was compared with fifplay.com/fc-27-controls on 25 Dec 2026 and every button in it matches. The in-game list still wins.
-- **Left out rather than guessed:** D-pad quick tactics, free kicks, corners, throw-ins, penalties, goalkeeper controls. fifplay.com has them and is now reachable. Needed by Phase 7.
-- **Our timing guesses, not EA's:** 200 ms tap or hold for L1 and R1, 400 ms for two-press moves, 120 ms near-miss window.
-- **L1 + R1 with Cross or Square** is Pass and follow or a driven lob on fifplay.com. DOJO does not have these two yet and uses whichever modifier was pressed last.
-- **Rumble on Fedora.**
-
-- **Every number in the tuning panel** is our starting guess, not EA's.
-
-## Not on the pitch yet
-
-Skill moves, trigger run, call for support and defending do nothing on the Pitch tab: they need team-mates or opponents. Pass and go is an ordinary pass until there is someone to run past. The four striped boards bounce passes back for first-touch practice.
-
-## For the gap ledger
-
-- Search summaries say FC 27 defenders no longer tackle for you automatically. If so, manual defending deserves extra weight. Check in the game.
-
 ## Differences from DOJO.md
 
 - A kick released early is remembered for 350 ms, not 150, so first-time shots are possible. It is a slider.
 - The pad is read every 4 ms instead of once per frame, for truer timings.
-- Settings use localStorage; every rep goes into IndexedDB. Back up and Restore in Settings cover both.
+- Settings use localStorage; reps, journal and progress use IndexedDB. Back up and Restore cover all of it.
 - Reps with the hint showing do not count towards mastery.
-- The placement test and daily session plan (section 10) are not built. They need the pitch drills.
+- The controls were compared with [fifplay](https://www.fifplay.com/fc-27-controls/) on 25 Dec 2026. The in-game list still wins.

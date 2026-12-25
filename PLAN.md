@@ -1,6 +1,6 @@
 # Plan
 
-Phases are in DOJO.md section 13. Each ends with a stop for the owner to test on the real pad.
+Phases are in DOJO.md section 13. The owner asked to build on without stopping and to test the finished thing.
 
 ```
 1 Controller + Pad Lab -> 2 Pitch feel -> 3 Forge, Power Lab, log, rule coach -> 4 AI server -> 5 Film Room
@@ -29,7 +29,7 @@ The owner has a DualShock 4 but no console, and plays the real game at a friend'
 | `src/ui` | Screens and drawing | everything above |
 | `src/sim` (Phase 2) | 120 Hz ball and player simulation, no DOM | contracts |
 | `src/coach` (Phase 3) | Attempt log, mastery, drill choice, no DOM | contracts |
-| `server` (Phase 4) | API keys and AI calls | contracts |
+| `server` | API keys and AI calls, run inside Vite. Never imported by `src` | contracts, coach, drill list |
 
 ## Gates
 
@@ -37,7 +37,4 @@ The owner has a DualShock 4 but no console, and plays the real game at a friend'
 
 ## Next
 
-- **Phase 4, AI coach:** local server holding the keys, Groq debriefs through `acceptReply`, rule coach as fallback. Check model names and limits against current docs first.
-- **Phase 6, pitch drills:** starts after the owner's feel test. Defending first, since the opponent is human.
-- **Skill moves:** drill built. Next: a skill followed by an exit (roll, then shoot), then using them against a defender in Phase 6.
-- **A defender that learns your habits:** part of Phase 6. Tracks turn direction, shot timing and repeated moves, then takes them away.
+Everything in section 13 is built. What comes next depends on the owner's test in STATUS.md: first wrong actions, then feel, then drill difficulty.

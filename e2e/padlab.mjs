@@ -346,7 +346,19 @@ const session = async () => { // Today's plan runs from the pad alone and leads 
   assert.equal(await page.getByText('Placement test').count(), 0);
   await tap('options', 750); await page.getByRole('button', { name: 'Start session' }).focus(); await tap('cross');
   await page.getByText('1 of 20', { exact: true }).waitFor({ timeout: 6000 });
+  const does = bot(page, set);
+  for (let i = 0; i < 20; i++) {
+    await page.getByText(`${i + 1} of 20`, { exact: true }).waitFor({ timeout: 6000 }); await page.waitForTimeout(60);
+    const name = await page.locator('.ask').textContent();
+    await does(CLASSIC.actions.find((x) => x.name === name && x.context === 'defend').binding);
+  }
+  await page.getByRole('button', { name: 'Next: Do not dive in' }).waitFor({ timeout: 6000 }); await tap('options', 750);
+  await page.getByRole('button', { name: /^Next/ }).focus(); await tap('cross'); await see('1 of 10'); await see('Go');
   await page.getByRole('button', { name: 'Stop' }).click(); await see('White belt');
+  // Session length from the pad
+  if (!(await page.evaluate(() => document.body.classList.contains('menus')))) await tap('options', 750);
+  await page.getByLabel('Session length').focus(); await tap('right');
+  assert.equal(await page.getByLabel('Session length').inputValue(), '30'); await tap('left'); await tap('options', 750);
   // A locked drill cannot be started; an open one plays, fails after four misses and says why
   await page.locator('[data-tab=drills]').click(); assert.ok(await page.locator('[data-drill=def-tackle]').isDisabled());
   await wide(page, 'drills'); await shot('31-drills');
