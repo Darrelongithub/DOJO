@@ -12,11 +12,12 @@ import { h } from './ui/dom';
 import { BUTTON_NAMES, glyph, prompt } from './ui/glyphs';
 import { PadNav } from './ui/nav';
 import { PadView } from './ui/padview';
+import { download, PitchScreen } from './ui/pitch';
 import { ReactionTest } from './ui/reaction';
 import { openWizard } from './ui/wizard';
 
-type Tab = 'live' | 'checklist' | 'reactions' | 'settings';
-const TABS: [Tab, string][] = [['live', 'Live'], ['checklist', 'Checklist'], ['reactions', 'Reactions'], ['settings', 'Settings']];
+type Tab = 'pitch' | 'live' | 'checklist' | 'reactions' | 'settings';
+const TABS: [Tab, string][] = [['pitch', 'Pitch'], ['live', 'Pad'], ['checklist', 'Checklist'], ['reactions', 'Reactions'], ['settings', 'Settings']];
 
 const root = document.querySelector<HTMLElement>('#app');
 if (!root) throw new Error('Missing #app');
@@ -26,7 +27,7 @@ const store = new SettingsStore(storage);
 const session = new InputSession(store, new URLSearchParams(location.search).get('pad') === 'fake');
 const view = new PadView();
 const reaction = new ReactionTest();
-let tab: Tab = 'live';
+let tab: Tab = 'pitch';
 let onFrame: (() => void) | null = null;
 let closeWizard: (() => void) | null = null;
 let checkDirty = false;
@@ -42,12 +43,12 @@ function nameOf(id: string): string { return actionById(id)?.name ?? id; }
 
 // ---------- frame ----------
 const status = h('p', { class: 'status', role: 'status' });
-const tabs = h('nav', { 'aria-label': 'Pad Lab sections' }, ...TABS.map(([id, name]) => h('button', { class: 'tab', 'data-tab': id, click: () => { show(id); } }, name)));
+const tabs = h('nav', { 'aria-label': 'Sections' }, ...TABS.map(([id, name]) => h('button', { class: 'tab', 'data-tab': id, click: () => { show(id); } }, name)));
 const main = h('main');
 const hint = h('p', { class: 'hint' });
 const toastEl = h('p', { class: 'toast', role: 'alert', hidden: true });
 const gate = h('div', { class: 'overlay gate' });
-root.append(h('header', {}, h('h1', {}, 'DOJO', h('span', {}, 'Pad Lab')), tabs, status), main, h('footer', {}, hint), gate, toastEl);
+root.append(h('header', {}, h('h1', {}, 'DOJO'), tabs, status), main, h('footer', {}, hint), gate, toastEl);
 
 let toastTimer = 0;
 function toast(text: string): void {
@@ -56,14 +57,21 @@ function toast(text: string): void {
   toastTimer = window.setTimeout(() => { toastEl.hidden = true; }, 5000);
 }
 
-const nav = new PadNav(root, (on) => { document.body.classList.toggle('menus', on); drawHint(); });
+const nav = new PadNav(root, (on) => { document.body.classList.toggle('menus', on); if (on) session.release(); drawHint(); });
 function drawHint(): void {
   hint.replaceChildren(...(nav.on
-    ? [glyph('up'), glyph('down'), glyph('left'), glyph('right'), ' move ', glyph('cross'), ' select ', glyph('circle'), ' back to the lab']
+    ? [glyph('up'), glyph('down'), glyph('left'), glyph('right'), ' move ', glyph('cross'), ' select ', glyph('circle'), ' close the menus']
     : ['Hold ', glyph('options'), ' to use the menus with your pad']));
 }
 
 // ---------- screens ----------
+const pitch = new PitchScreen({ store, session, save: (tuning) => { save({ tuning }); }, toast, nameOf, redrawn: () => { nav.ensureFocus(); } });
+function pitchScreen(): void {
+  if (session.engine.context !== 'attack') session.setContext('attack');
+  pitch.mount(main);
+  onFrame = () => { pitch.frame(nav.on || !gate.hidden || closeWizard !== null); };
+}
+
 const FEED_MAX = 7;
 const feed = h('ol', { class: 'feed', 'aria-label': 'What the pad just did' });
 const actionName = h('p', { class: 'big' });
@@ -244,12 +252,7 @@ function settingsScreen(): void {
       file.value = '';
     });
   } });
-  const exportPreset = (): void => {
-    const p = store.preset;
-    const url = URL.createObjectURL(new Blob([JSON.stringify({ ...p, id: `${p.id}-copy`, name: `${p.name} copy` }, null, 2)], { type: 'application/json' }));
-    h('a', { href: url, download: `${p.id}-copy.json` }).click();
-    setTimeout(() => { URL.revokeObjectURL(url); }, 1000);
-  };
+  const exportPreset = (): void => { const p = store.preset; download(`${p.id}-copy.json`, { ...p, id: `${p.id}-copy`, name: `${p.name} copy` }); };
 
   const pad = session.pad;
   const mapped = pad ? pad.id in store.value.mappings : false;
@@ -278,7 +281,7 @@ function show(next: Tab): void {
   for (const b of tabs.querySelectorAll('button')) {
     if (b.dataset['tab'] === next) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
   }
-  ({ live: liveScreen, checklist: checklistScreen, reactions: reactionScreen, settings: settingsScreen })[next]();
+  ({ pitch: pitchScreen, live: liveScreen, checklist: checklistScreen, reactions: reactionScreen, settings: settingsScreen })[next]();
   nav.ensureFocus();
 }
 
@@ -332,7 +335,10 @@ session.onStatus((s) => {
   if (s === 'unmapped') remap();
 });
 session.on((e) => {
-  if (nav.handle(e)) return;
+  // Releases still reach the pitch, so opening the menus mid-sprint cannot leave you sprinting.
+  const menus = nav.handle(e);
+  if (tab === 'pitch' && (!menus || e.type === 'actionEnd')) pitch.onEvent(e);
+  if (menus) return;
   checklist.onEvent(e);
   if (tab === 'live') readout(e);
   if (tab === 'reactions') reaction.onEvent(e);
@@ -357,6 +363,6 @@ function draw(): void {
 
 drawHint();
 drawStatus(session.status);
-show('live');
+show('pitch');
 session.start();
 requestAnimationFrame(draw);

@@ -1,6 +1,8 @@
 import type { InputEvent } from '../contracts/input';
 
 const HOLD_MS = 600;
+const REPEAT_AFTER_MS = 350;
+const REPEAT_EVERY_MS = 70;
 type Dir = 'up' | 'down' | 'left' | 'right';
 
 /**
@@ -10,11 +12,13 @@ type Dir = 'up' | 'down' | 'left' | 'right';
 export class PadNav {
   on = false;
   private optionsDown: number | null = null;
+  private repeat: { dir: Dir; next: number } | null = null;
 
   constructor(private readonly root: HTMLElement, private readonly changed: (on: boolean) => void) {}
 
   tick(t: number): void {
     if (!this.on && this.optionsDown !== null && t - this.optionsDown >= HOLD_MS) this.toggle(true);
+    if (this.on && this.repeat && t >= this.repeat.next) { this.repeat.next = t + REPEAT_EVERY_MS; this.move(this.repeat.dir); }
   }
 
   /** True when the event belonged to the menus and nothing else should react. */
@@ -22,8 +26,12 @@ export class PadNav {
     if (e.type === 'press' && e.button === 'options') this.optionsDown = e.t;
     if (e.type === 'release' && e.button === 'options') this.optionsDown = null;
     if (!this.on) return false;
+    if (e.type === 'release' && e.button === this.repeat?.dir) this.repeat = null;
     if (e.type === 'press') {
-      if (e.button === 'up' || e.button === 'down' || e.button === 'left' || e.button === 'right') this.move(e.button);
+      if (e.button === 'up' || e.button === 'down' || e.button === 'left' || e.button === 'right') {
+        this.repeat = { dir: e.button, next: e.t + REPEAT_AFTER_MS };
+        this.move(e.button);
+      }
       else if (e.button === 'cross') { if (document.activeElement instanceof HTMLElement && this.targets().includes(document.activeElement)) document.activeElement.click(); }
       else if (e.button === 'circle' || e.button === 'options') this.toggle(false);
     }
@@ -32,6 +40,7 @@ export class PadNav {
 
   toggle(on: boolean): void {
     this.on = on;
+    this.repeat = null;
     this.optionsDown = null;
     this.changed(on);
     if (on) this.ensureFocus();

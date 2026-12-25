@@ -1,8 +1,13 @@
 # Status
 
-**Phase 1 (controller layer, Pad Lab): built, waiting for a test on the real pad.** Phase 2 has not started.
+**Phase 1 (controller layer, Pad Lab):** built, waiting for a test on the real pad.
+**Phase 2 (player, ball, pitch, tuning panel):** built, waiting for the feel test. Phase 3 has not started.
 
-## Your test
+## Feel test
+
+Play on the Pitch tab for five minutes. Then answer: is moving fun on its own? Do shots go where you meant? Does sprinting feel risky but worth it? Anything off, open Tune the feel, or just say what felt wrong.
+
+## Pad test
 
 1. Plug in by USB, start DOJO, press a button.
 2. Checklist tab: do everything on the list, switching between Attacking and Defending. Goal: all 62 ticked.
@@ -22,12 +27,19 @@ Unit tests cover every action at 4 ms and 16.7 ms sampling, near misses, overlap
 - **L1 + R1 with Cross or Square** has no listed action; DOJO uses whichever modifier was pressed last.
 - **Rumble on Fedora.**
 
+- **Every number in the tuning panel** is our starting guess, not EA's.
+
+## Not on the pitch yet
+
+Skill moves, trigger run, call for support and defending do nothing on the Pitch tab: they need a verified skill list, team-mates or opponents. Pass and go is an ordinary pass until there is someone to run past. The four striped boards bounce passes back for first-touch practice.
+
 ## For the gap ledger
 
 - Search summaries say FC 27 defenders no longer tackle for you automatically. If so, manual defending deserves extra weight. Check in the game.
 
 ## Differences from DOJO.md
 
+- A kick released early is remembered for 350 ms, not 150, so first-time shots are possible. It is a slider.
 - The pad is read every 4 ms instead of once per frame, for truer timings.
 - Settings use localStorage. The attempt log (Phase 3) will use IndexedDB with export and import.
 - Reaction results are not saved until the attempt log exists.

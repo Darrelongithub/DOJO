@@ -9,6 +9,16 @@ Phases are in DOJO.md section 13. Each ends with a stop for the owner to test on
 
 Phases 1 and 2 are one owner, serial. After Phase 3, 4 and 6 can run side by side; 5 needs 4.
 
+## Who this is for
+
+The owner has a DualShock 4 but no console, and plays the real game at a friend's place. The target is to hold their own against that friend. So:
+
+- DOJO is the main training, and time on the real game is rare. Nothing may depend on daily real matches.
+- The Section 10 homework becomes **match night**: before it, a short plan of two or three things to try; after it, a quick journal entry.
+- Film Room (Phase 5) works from phone clips filmed on match night. It stays optional.
+- The feel cannot be checked against the real game often. Drills should train things that carry over regardless: which buttons, how fast, which decision.
+- Defending against a human and composure move up the order in Phase 6. A human punishes diving in.
+
 ## Boundaries
 
 | Folder | Owns | May import |
@@ -25,11 +35,10 @@ Phases 1 and 2 are one owner, serial. After Phase 3, 4 and 6 can run side by sid
 
 `npm run check` = types, lint, unit tests, build, secret scan. `npm run e2e` drives the built app in Chromium with a simulated pad.
 
-## Phase 2 tasks
+## Phase 3 tasks
 
-1. Fixed-step loop with interpolated drawing; prove the same inputs always give the same result.
-2. Ball: friction, bounce, spin, curve, height.
-3. Player: acceleration, turning cost, sprint touches, control radius.
-4. Passing and shooting from hold power, with the aim assist slider and the 150 ms input buffer.
-5. Tuning panel, pad navigable, with export and import.
-6. Stop: is it fun for five minutes?
+1. Attempt log in IndexedDB, with export and import.
+2. Combo Forge: perform the named action, hints fade.
+3. Power Lab: hit power zones by feel, then without the bar.
+4. Rule coach: find confusions and slow actions, weight drills towards them, bring mastered ones back.
+5. Stop: does progress survive a refresh, and does drill choice follow the mistakes?

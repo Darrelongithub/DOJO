@@ -15,6 +15,8 @@ const settingsSchema = z.object({
   /** Remaps by the pad's browser id. */
   mappings: z.record(z.string(), mappingSchema).catch({}),
   checked: z.array(z.string()).catch([]),
+  /** Cleaned by cleanTuning when used. */
+  tuning: z.record(z.string(), z.number()).catch({}),
 });
 export type Settings = z.infer<typeof settingsSchema>;
 

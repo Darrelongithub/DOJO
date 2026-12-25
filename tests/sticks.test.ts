@@ -51,9 +51,9 @@ describe('right stick gestures', () => {
 it('buffer keeps an input for 150 ms and hands it out once', () => {
   const b = new InputBuffer<{ t: number; id: string }>();
   b.push({ t: 0, id: 'pass' });
-  expect(b.consume(150, (i) => i.id === 'shot')).toBeNull();
-  expect(b.consume(150, (i) => i.id === 'pass')?.id).toBe('pass');
-  expect(b.consume(150, () => true)).toBeNull();
+  expect(b.consume(150, 150, (i) => i.id === 'shot')).toBeNull();
+  expect(b.consume(150, 150, (i) => i.id === 'pass')?.id).toBe('pass');
+  expect(b.consume(150, 150, () => true)).toBeNull();
   b.push({ t: 200, id: 'shot' });
-  expect(b.consume(351, () => true)).toBeNull();
+  expect(b.consume(351, 150, () => true)).toBeNull();
 });

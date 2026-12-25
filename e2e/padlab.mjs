@@ -41,7 +41,7 @@ const normalPad = async () => { // Normal pad, corrupt save
   await see('Press any button');
   await shot('1-gate');
   await set(['cross']); await connect(true); await page.waitForTimeout(60); await set(); await page.waitForTimeout(60);
-  await see('Do something');
+  await page.locator('[data-tab=live]').click(); await see('Do something');
   await set(['r1']); await page.waitForTimeout(60);
   await set(['r1', 'circle', 'r2'], [0.8, -0.5, 0, 0]); await page.waitForTimeout(450);
   assert.equal(await page.locator('.side .big').textContent(), 'Finesse shot');
@@ -52,7 +52,7 @@ const normalPad = async () => { // Normal pad, corrupt save
   await set(['circle']); await page.waitForTimeout(40); await set(['circle', 'r1']); await page.waitForTimeout(40); await set(); await page.waitForTimeout(40);
   await see('Almost Finesse shot: the modifier came');
   // Menus entirely from the pad: Checklist, then Reactions
-  await tap('options', 750); await see('back to the lab');
+  await tap('options', 750); await see('close the menus');
   await tap('right'); await tap('cross'); await see('working');
   await shot('3-checklist');
   await tap('right'); await tap('cross'); await see('How fast are your hands');
@@ -102,6 +102,7 @@ const unknownPad = async () => { // Unknown pad goes through the wizard, buttons
     await set(); await page.waitForTimeout(450);
   }
   await see('Every button is set');
+  await page.locator('[data-tab=live]').click();
   await set(['square']); await page.waitForTimeout(60); await set(); // physical slot 2 was taught as Circle
   await see('Shoot');
   await page.close();
@@ -110,7 +111,7 @@ const unknownPad = async () => { // Unknown pad goes through the wizard, buttons
 const fakeTour = async (c, wait, expected) => { // Fake pad runs every scripted input for both control sets; keyboard fallback works
   const { page, shot } = await open();
   await page.goto('http://localhost:4179/?pad=fake');
-  await page.locator(`[data-context=${c}]`).click();
+  await page.locator('[data-tab=live]').click(); await page.locator(`[data-context=${c}]`).click();
   await page.locator('[data-tab=settings]').click(); await page.getByText('Play every input').click();
   await page.locator('[data-tab=checklist]').click(); await page.waitForTimeout(wait);
   // Not in the tour: buttons no action uses, half-pressed triggers, a full left-stick sweep.
@@ -124,20 +125,71 @@ const fakeTour = async (c, wait, expected) => { // Fake pad runs every scripted 
 
 const keyboard = async () => {
   const { page, see } = await open();
+  await page.locator('nav').waitFor();
   await page.keyboard.down('k'); await page.waitForTimeout(60); await page.keyboard.up('k'); await page.waitForTimeout(60);
+  await page.locator('[data-tab=live]').click();
   await page.keyboard.down('q'); await page.waitForTimeout(40); await page.keyboard.down('l'); await page.waitForTimeout(80); await page.keyboard.up('l'); await page.keyboard.up('q');
   await see('Chip shot');
+  await page.close();
+};
+
+const pitch = async () => {
+  const { page, set, tap, connect, see, shot } = await open();
+  const call = () => page.locator('.call').textContent();
+  await connect(true); await page.locator('.gate').waitFor({ state: 'hidden' }); await page.waitForTimeout(400);
+  await shot('9-pitch');
+  // Run on goal and shoot
+  await set(['r2'], [1, 0, 0, 0]); await page.waitForTimeout(900);
+  await set(['r2', 'circle'], [1, 0, 0, 0]); await page.waitForTimeout(380);
+  await shot('10-charging');
+  await set([], [1, 0, 0, 0]); await page.waitForTimeout(420); await shot('11-shot');
+  await page.waitForTimeout(500); await set();
+  await see('1 goal from 1 shot'); await shot('12-goal');
+  // A fake must not kick
+  await page.waitForTimeout(1600);
+  await tap('down', 60); await page.waitForTimeout(300);
+  await set(['circle'], [0, 1, 0, 0]); await page.waitForTimeout(150); await set([], [0, 1, 0, 0]); await page.waitForTimeout(40);
+  await set(['cross'], [0, 1, 0, 0]); await page.waitForTimeout(60); await set([], [0, 1, 0, 0]); await page.waitForTimeout(400); await set();
+  assert.equal(await call(), 'Fake');
+  assert.equal(await page.locator('.tally').textContent(), '');
+  // Tuning from the pad only
+  await tap('options', 750); await see('close the menus');
+  await tap('down'); await tap('cross'); await see('Running');
+  await page.locator('#tune-jogSpeed').focus();
+  await set(['right']); await page.waitForTimeout(700); await set(); await page.waitForTimeout(60);
+  const jog = Number(await page.locator('#tune-jogSpeed').inputValue());
+  assert.ok(jog > 5.2, `holding right should keep moving the slider: ${jog}`);
+  await tap('down'); assert.equal(await page.evaluate(() => document.activeElement.id), 'tune-controlledSpeed');
+  await shot('13-tuning');
+  await page.setInputFiles('.panel input[type=file]', { name: 'x.json', mimeType: 'application/json', buffer: Buffer.from('nope') }); await see('not a DOJO tuning file');
+  await page.reload(); await connect(true); await page.locator('.gate').waitFor({ state: 'hidden' });
+  await page.getByText('Tune the feel').click();
+  assert.equal(Number(await page.locator('#tune-jogSpeed').inputValue()), jog);
+  await page.getByRole('button', { name: 'Reset' }).click();
+  assert.equal(await page.locator('#tune-jogSpeed').inputValue(), '5');
+  // Menus opened mid-sprint, then a dropout: nothing may stay held
+  await set(['r2'], [1, 0, 0, 0]); await page.waitForTimeout(200); await connect(false); await see('Paused. Reconnect'); await set(); await connect(true);
+  await page.locator('.gate').waitFor({ state: 'hidden' });
+  // Cost of a frame, script and canvas calls only
+  const ms = await page.evaluate(async () => {
+    const real = window.requestAnimationFrame; const costs = [];
+    window.requestAnimationFrame = (f) => real((t) => { const a = performance.now(); f(t); costs.push(performance.now() - a); });
+    await new Promise((r) => setTimeout(r, 2000));
+    window.requestAnimationFrame = real;
+    return costs.sort((a, b) => a - b)[Math.floor(costs.length * 0.95)];
+  });
+  console.log(`Pitch frame, 95th percentile: ${ms.toFixed(1)} ms`);
   await page.close();
 };
 
 const DPAD = ['D-pad up', 'D-pad down', 'D-pad left', 'D-pad right'];
 const REST = ['L2 half, then full', 'R2 half, then full', 'Left stick, all 8 directions'];
 await Promise.all([
-  normalPad(), unknownPad(), keyboard(),
+  normalPad(), unknownPad(), keyboard(), pitch(),
   fakeTour('attack', 27_000, ['Share', 'Options', 'L3', 'R3', ...DPAD, ...REST]),
   fakeTour('defend', 13_000, ['Share', 'Options', 'L3', ...DPAD, ...REST, 'Double tap any button']),
 ]);
 assert.deepEqual(errors, []);
 await browser.close(); await server.close();
-console.log('Pad Lab end-to-end passed.');
+console.log('End-to-end passed.');
 process.exit(0);
