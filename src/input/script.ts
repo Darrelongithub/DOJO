@@ -1,4 +1,6 @@
 import { BUTTONS } from '../contracts/input';
+import type { Facing, Move } from '../config/moves';
+import { TURNS, turn } from './moves';
 import type { Binding, Button, PadFrame, Vec } from '../contracts/input';
 
 /** A stretch of time with a fixed pad state. Used by the fake pad and the tests. */
@@ -24,6 +26,29 @@ export function perform(b: Binding): Segment[] {
     case 'state': return [rest, { ms: b.minHoldMs + 200, down: b.hold, left: b.stick === 'moved' ? RIGHT : CENTRE }, rest];
     case 'rightStick': return [rest, { ms: 80, right: RIGHT }, rest];
   }
+}
+
+const AIM: Record<string, Vec> = { U: { x: 0, y: -1 }, R: { x: 1, y: 0 }, D: { x: 0, y: 1 }, L: { x: -1, y: 0 } };
+/** Clean stick work for a skill move, as if the player faces that way. */
+export function performMove(m: Pick<Move, 'mods' | 'code'>, facing: Facing = 'up'): Segment[] {
+  const at = (deg: number): Vec => turn({ x: Math.cos(deg), y: Math.sin(deg) }, TURNS[facing]);
+  const aim = (c: string): Vec => turn(AIM[c] ?? CENTRE, TURNS[facing]);
+  const down: Button[] = [...m.mods];
+  const out: Segment[] = [{ ms: 60 }, { ms: 60, down }];
+  for (const part of m.code.split(',')) {
+    if (part.startsWith('l')) { out.push({ ms: 80, down, left: aim(part.slice(1)) }); continue; }
+    const sides = [...part.replace('_', '')];
+    out.push({ ms: part.endsWith('_') ? 240 : sides.length > 1 ? 16 : 60, down, right: aim(sides[0] ?? 'U') });
+    for (let i = 1; i < sides.length; i++) {
+      const a = AIM[sides[i - 1] ?? ''] ?? CENTRE;
+      const b = AIM[sides[i] ?? ''] ?? CENTRE;
+      const from = Math.atan2(a.y, a.x);
+      const by = Math.atan2(a.x * b.y - a.y * b.x, a.x * b.x + a.y * b.y);
+      for (let k = 1; k <= 6; k++) out.push({ ms: 12, down, right: at(from + (by * k) / 6) });
+    }
+    out.push({ ms: 40, down });
+  }
+  return [...out, { ms: 60 }];
 }
 
 /** Full circle of the right stick. */

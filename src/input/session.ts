@@ -25,6 +25,7 @@ export class InputSession {
   private readonly pads: GamepadSource;
   private readonly keyboard: KeyboardSource;
   private listeners = new Set<Listener>();
+  private samplers = new Set<(t: number) => void>();
   private statusListeners = new Set<(s: Status) => void>();
   private polls = 0;
   private pollMark = performance.now();
@@ -43,6 +44,8 @@ export class InputSession {
   }
 
   on(fn: Listener): () => void { this.listeners.add(fn); return () => this.listeners.delete(fn); }
+  /** Called after every pad sample, for readers that need the raw stick path. */
+  onSample(fn: (t: number) => void): void { this.samplers.add(fn); }
   onStatus(fn: (s: Status) => void): void { this.statusListeners.add(fn); }
 
   /** Re-reads settings; ends whatever is being held. */
@@ -78,7 +81,7 @@ export class InputSession {
     if (this.status === 'keyboard') this.feed(this.keyboard.frame(t));
   }
 
-  private feed(frame: PadFrame): void { this.frame = frame; this.emit(this.engine.step(frame)); }
+  private feed(frame: PadFrame): void { this.frame = frame; this.emit(this.engine.step(frame)); for (const fn of this.samplers) fn(frame.t); }
   private emit(events: InputEvent[]): void { for (const e of events) for (const fn of this.listeners) fn(e); }
   private setStatus(s: Status): void {
     if (s === this.status) return;

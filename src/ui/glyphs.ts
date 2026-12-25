@@ -1,4 +1,6 @@
 import type { Binding, Button } from '../contracts/input';
+import type { Facing, Move } from '../config/moves';
+import { TURNS } from '../input/moves';
 import { h, s } from './dom';
 
 export const BUTTON_NAMES: Record<Button, string> = {
@@ -33,4 +35,39 @@ export function prompt(b: Binding): HTMLElement {
     }
   })();
   return h('span', { class: 'prompt' }, ...parts);
+}
+
+const DEG: Record<string, number> = { U: -90, R: 0, D: 90, L: 180 };
+/** One stick, seen from above. A line is a flick, a line ending in a dot is a hold, a curve is a sweep round the edge. */
+function stick(part: string, quarters: number): HTMLElement {
+  const isLeft = part.startsWith('l');
+  const hold = part.endsWith('_');
+  const sides = [...part.replace(/[l_]/g, '')];
+  const xy = (deg: number, r: number): [number, number] => { const a = ((deg + quarters * 90) * Math.PI) / 180; return [50 + Math.cos(a) * r, 50 + Math.sin(a) * r]; };
+  let deg = DEG[sides[0] ?? 'U'] ?? 0;
+  const pts: [number, number][] = [[50, 50], xy(deg, 34)];
+  sides.slice(1).forEach((c, i) => {
+    let by = ((DEG[c] ?? 0) - deg) % 360;
+    if (by > 180) by -= 360;
+    if (by < -180) by += 360;
+    // Doubling back would draw over itself, so each leg runs a little further in.
+    for (let k = 1; k <= 10; k++) pts.push(xy(deg + (by * k) / 10, 34 - i * 4 - (k / 10) * 4));
+    deg += by;
+  });
+  const end = pts.at(-1) ?? [50, 50];
+  const prev = pts.at(-2) ?? [50, 50];
+  const a = Math.atan2(end[1] - prev[1], end[0] - prev[0]);
+  const wing = (d: number): string => `${end[0] - Math.cos(a + d) * 13} ${end[1] - Math.sin(a + d) * 13}`;
+  return h('span', { class: 'stick' }, s('svg', { viewBox: '0 0 100 100', 'aria-hidden': 'true' },
+    s('circle', { class: 'rim', cx: 50, cy: 50, r: 46 }),
+    s('path', { d: `M${pts.map((p) => p.map((n) => n.toFixed(1)).join(' ')).join('L')}` }),
+    hold ? s('circle', { class: 'dot', cx: end[0], cy: end[1], r: 9 }) : s('path', { d: `M${wing(0.6)}L${end[0]} ${end[1]}L${wing(-0.6)}` })),
+  h('span', { class: 'note' }, `${isLeft ? 'left stick' : 'right stick'}${hold ? ', hold' : sides.length > 1 ? ', sweep' : ', flick'}`));
+}
+
+export function movePrompt(m: Move, facing: Facing): HTMLElement {
+  const parts = m.code.split(',');
+  return h('span', { class: 'prompt move' },
+    ...(m.mods.length ? [h('span', { class: 'note' }, 'hold'), ...m.mods.map(glyph)] : []),
+    ...parts.flatMap((p, i) => (i ? [h('span', { class: 'note' }, 'then'), stick(p, TURNS[facing])] : [stick(p, TURNS[facing])])));
 }

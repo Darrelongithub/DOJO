@@ -39,5 +39,5 @@ The owner has a DualShock 4 but no console, and plays the real game at a friend'
 
 - **Phase 4, AI coach:** local server holding the keys, Groq debriefs through `acceptReply`, rule coach as fallback. Check model names and limits against current docs first.
 - **Phase 6, pitch drills:** starts after the owner's feel test. Defending first, since the opponent is human.
-- **Skill moves:** need a trustworthy input list from the owner (a screenshot from the game is ideal). Do not guess them.
+- **Skill moves:** drill built. Next: a skill followed by an exit (roll, then shoot), then using them against a defender in Phase 6.
 - **A defender that learns your habits:** part of Phase 6. Tracks turn direction, shot timing and repeated moves, then takes them away.

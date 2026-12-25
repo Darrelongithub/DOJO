@@ -85,8 +85,8 @@ export function pressureLimit(r: Report, survived: number): number {
   return Math.round(r.paceMs * Math.max(0.9, 1.7 * Math.pow(0.94, Math.floor(survived / 4))));
 }
 
-export function pressureBest(attempts: readonly Attempt[], context: Context, exceptSession = ''): number {
-  const area = context === 'defend' ? 'defending' : 'pad-fluency';
+export function pressureBest(attempts: readonly Attempt[], side: Context | 'moves', exceptSession = ''): number {
+  const area = side === 'moves' ? 'dribbling' : side === 'defend' ? 'defending' : 'pad-fluency';
   const by = new Map<string, number>();
   for (const a of attempts) if (a.drillId === PRESSURE && a.area === area && a.result === 'hit' && a.sessionId !== exceptSession) by.set(a.sessionId, (by.get(a.sessionId) ?? 0) + 1);
   return Math.max(0, ...by.values());

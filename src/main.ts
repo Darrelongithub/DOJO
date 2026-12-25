@@ -16,6 +16,7 @@ import { PadNav } from './ui/nav';
 import { PadView } from './ui/padview';
 import { download, PitchScreen } from './ui/pitch';
 import { Sound } from './ui/sound';
+import { moveById } from './config/moves';
 import { TrainScreen } from './ui/train';
 import { ReactionTest } from './ui/reaction';
 import { openWizard } from './ui/wizard';
@@ -46,7 +47,7 @@ function save(change: Parameters<SettingsStore['update']>[0]): void {
   if (!store.update(change)) toast('Chrome is blocking storage, so this will be lost on refresh.');
 }
 function actionById(id: string): ActionDef | undefined { return store.preset.actions.find((a) => a.id === id); }
-function nameOf(id: string): string { return actionById(id)?.name ?? id; }
+function nameOf(id: string): string { return actionById(id)?.name ?? moveById.get(id)?.name ?? id; }
 
 // ---------- frame ----------
 const status = h('p', { class: 'status', role: 'status' });
@@ -380,6 +381,7 @@ session.onStatus((s) => {
   if (s === 'pad' || s === 'lost') show(tab);
   if (s === 'unmapped') remap();
 });
+session.onSample((t) => { if (tab === 'train' && !halted()) train.onSample(t); });
 session.on((e) => {
   // Releases still reach the pitch, so opening the menus mid-sprint cannot leave you sprinting.
   const menus = nav.handle(e);

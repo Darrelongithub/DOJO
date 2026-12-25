@@ -2,8 +2,12 @@
 // Needs Playwright available; not part of `npm run check`. Usage: npm run build && npm run e2e [screenshot-dir]
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
-import { preview } from 'vite';
+import { build, preview } from 'vite';
 import { CLASSIC } from '../src/config/controls-classic.ts';
+import { MOVES } from '../src/config/moves.ts';
+// Node cannot follow the app's extensionless imports, so bundle this one file in memory
+const built = await build({ configFile: false, logLevel: 'error', build: { write: false, minify: false, lib: { entry: 'src/input/script.ts', formats: ['es'] } } });
+const { performMove } = await import(`data:text/javascript;base64,${Buffer.from([built].flat()[0].output[0].code).toString('base64')}`);
 
 const { chromium } = createRequire(import.meta.url)('playwright');
 const shots = process.argv[2];
@@ -279,10 +283,53 @@ const training = async () => {
   await page.close();
 };
 
+const skills = async () => {
+  const { page, connect, see, shot } = await open();
+  await connect(true); await page.locator('.gate').waitFor({ state: 'hidden' });
+  // Already good at one ball roll, so those come running in any direction
+  const attempts = Array.from({ length: 12 }, (_, i) => ({ v: 1, id: `d${i}`, sessionId: 'old', at: Date.now() - 1e6 + i, drillId: 'combo-forge', area: 'dribbling', requestedActionId: 'sk-ball-roll-left', performedActionId: 'sk-ball-roll-left',
+    result: 'hit', responseMs: 1500, power: null, targetPower: null, hinted: false, nearMiss: null, inputs: [] }));
+  await page.locator('[data-tab=settings]').click();
+  await page.setInputFiles('[aria-label="Backup file"]', { name: 'b.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({ dojo: 1, attempts })) });
+  await see('12 new reps');
+  await page.locator('[data-tab=train]').click(); await page.getByRole('button', { name: 'Skills', exact: true }).click();
+  await see('Essentials: 0 of 12 solid'); await see('Spicy: 0 of 10 solid'); await shot('23-skills');
+  const doMove = async (wrong = false) => {
+    const name = await page.locator('.ask').textContent();
+    const way = /up|right|left/.exec(await page.locator('.facing').textContent())[0];
+    const m = MOVES.find((x) => x.name === name);
+    // The page plays the whole gesture itself: driving 12 ms steps from out here would be too jerky
+    await page.evaluate(({ segments, NAMES }) => new Promise((done) => {
+      const t0 = performance.now(); const pad = window.testPad;
+      const timer = window.setInterval(() => {
+        let left = performance.now() - t0; const s = segments.find((x) => (left -= x.ms) < 0);
+        pad.buttons = NAMES.map((n) => ({ value: s?.down?.includes(n) ? 1 : 0, pressed: Boolean(s?.down?.includes(n)) }));
+        pad.axes = [s?.left?.x ?? 0, s?.left?.y ?? 0, s?.right?.x ?? 0, s?.right?.y ?? 0];
+        if (!s) { window.clearInterval(timer); done(); }
+      }, 2);
+    }), { NAMES, segments: wrong ? performMove({ mods: [], code: 'D,D,D' }) : performMove(m, way) });
+  };
+  await page.getByRole('button', { name: 'Essentials', exact: true }).click();
+  for (let i = 0; i < 20; i++) {
+    await page.getByText(`${i + 1} of 20`, { exact: true }).waitFor({ timeout: 6000 }); await page.waitForTimeout(60);
+    if (i === 1) {
+      const box = await page.evaluate(() => [document.documentElement.scrollHeight, window.innerHeight]);
+      assert.ok(box[0] <= box[1], `skill drill scrolls: ${box}`); await shot('24-skill-ask');
+    }
+    await doMove(i === 2);
+    if (i === 2) { await see('The stick went back, then back'); await shot('25-skill-wrong'); }
+  }
+  await see('19 of 20');
+  await page.getByRole('button', { name: 'Back' }).click(); await page.getByRole('button', { name: 'Feeling spicy' }).click();
+  await page.getByText('1 of 20', { exact: true }).waitFor({ timeout: 6000 }); await page.waitForTimeout(60); await shot('26-spicy');
+  await doMove(); await page.locator('[data-result=good], [data-result=slow]').waitFor();
+  await page.close();
+};
+
 const DPAD = ['D-pad up', 'D-pad down', 'D-pad left', 'D-pad right'];
 const REST = ['L2 half, then full', 'R2 half, then full', 'Left stick, all 8 directions'];
 await Promise.all([
-  normalPad(), unknownPad(), keyboard(), pitch(), training(), overload(),
+  normalPad(), unknownPad(), keyboard(), pitch(), training(), overload(), skills(),
   fakeTour('attack', 27_000, ['Share', 'Options', 'L3', 'R3', ...DPAD, ...REST]),
   fakeTour('defend', 13_000, ['Share', 'Options', 'L3', ...DPAD, ...REST, 'Double tap any button']),
 ]);

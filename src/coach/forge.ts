@@ -1,4 +1,5 @@
 import type { Attempt } from '../contracts/attempt';
+import type { Facing } from '../config/moves';
 import type { ActionDef, InputEvent } from '../contracts/input';
 import type { Skill } from './mastery';
 import { FORGE } from './mastery';
@@ -8,7 +9,7 @@ const VERDICT_MS = 140;
 /** After the first half of a two-step move is let go, how long the second half may take. */
 const SECOND_MS = 700;
 
-export interface Question { steps: Skill[]; hintDelay: number | null; targetMs: number; limitMs: number }
+export interface Question { steps: Skill[]; hintDelay: number | null; targetMs: number; limitMs: number; facing?: Facing }
 export type ForgeState =
   | { kind: 'idle' }
   | { kind: 'gap'; until: number }
@@ -25,6 +26,7 @@ export interface SetOptions {
   neutralMs: number;
   goodMs: number;
   badMs: number;
+  area?: Attempt['area'];
 }
 export const CALM: SetOptions = { drill: FORGE, total: 20, lives: Infinity, neutralMs: 250, goodMs: 550, badMs: 1900 };
 
@@ -109,6 +111,12 @@ export class Forge {
     this.wrong = { at: e.t + (this.onTheWay(want, e.actionId) ? 600 : VERDICT_MS), actionId: e.actionId };
   }
 
+  /** For drills judged by something other than the button recogniser, such as the skill move reader. */
+  answer(t: number, ok: boolean, performed: string | null): void {
+    if (this.state.kind !== 'ask' || this.state.shownAt === null) return;
+    if (ok) this.advance(t); else this.finish(t, 'wrong', performed, null);
+  }
+
   private advance(t: number): void {
     const s = this.state;
     if (s.kind !== 'ask' || s.shownAt === null) return;
@@ -146,7 +154,7 @@ export class Forge {
     if (s.kind !== 'ask') return;
     const attempt: Attempt = {
       v: 1, id: this.hooks.id(), sessionId: this.sessionId, at: Math.round(this.hooks.wallClock()), drillId: this.opts.drill,
-      area: s.q.steps[0]?.action.context === 'defend' ? 'defending' : 'pad-fluency',
+      area: this.opts.area ?? (s.q.steps[0]?.action.context === 'defend' ? 'defending' : 'pad-fluency'),
       requestedActionId: s.q.steps.map((x) => x.action.id).join('>'), performedActionId: performed, result, responseMs: responseMs === null ? null : Math.round(responseMs),
       power: null, targetPower: null, targetMs: s.q.targetMs, hinted: this.hintVisible(t), nearMiss: result === 'wrong' || result === 'missed' ? this.miss : null, inputs: this.inputs,
     };

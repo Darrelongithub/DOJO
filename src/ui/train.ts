@@ -1,17 +1,21 @@
 import type { SettingsStore } from '../config/settings';
 import type { Attempt } from '../contracts/attempt';
+import { BUTTONS } from '../contracts/input';
 import type { ActionDef, Context, InputEvent } from '../contracts/input';
 import { CALM, Forge } from '../coach/forge';
 import type { Question } from '../coach/forge';
 import { CHAIN, chainLevel, chainTarget, LIVES, MIN_READY, pickChain, PRESSURE, pressureBest, pressureLimit, pressureNote } from '../coach/overload';
-import { buildSkills, hintDelay, isCorrect, isReady, notes, pickSkill, reportAll, weights } from '../coach/mastery';
+import { buildMoves, buildSkills, hintDelay, isCorrect, isReady, notes, pickSkill, reportAll, weights } from '../coach/mastery';
 import type { Report } from '../coach/mastery';
 import { powerBias, PowerLab, powerLevel } from '../coach/power';
 import type { AttemptStore } from '../coach/store';
 import type { InputSession } from '../input/session';
+import { MOVES, moveById } from '../config/moves';
+import type { Facing, MoveMod, Tier } from '../config/moves';
+import { MoveReader } from '../input/moves';
 import { cleanTuning } from '../sim/tuning';
 import { h } from './dom';
-import { prompt } from './glyphs';
+import { movePrompt, prompt } from './glyphs';
 import type { Sound } from './sound';
 
 export interface TrainHost {
@@ -19,7 +23,10 @@ export interface TrainHost {
   nameOf: (id: string) => string; toast: (t: string) => void; leaveMenus: () => void; redrawn: () => void;
 }
 type Mode = 'home' | 'forge' | 'power';
-type Drill = 'combos' | 'chains' | 'pressure';
+type Drill = 'combos' | 'chains' | 'pressure' | Tier;
+type Side = Context | 'moves';
+const SIDES: Record<Side, string> = { attack: 'Attacking', defend: 'Defending', moves: 'Skills' };
+const FACING: Record<Facing, string> = { up: 'You are running up the screen', right: 'You are running right', left: 'You are running left' };
 const WHY = {
   'late-modifier': (ms: number) => `The modifier came ${ms} ms late. Hold it first.`,
   'early-release': () => 'You let the modifier go before the button.',
@@ -31,7 +38,10 @@ const wallClock = (): number => Date.now();
 
 export class TrainScreen {
   private mode: Mode = 'home';
-  private context: Context | null = null;
+  private chosen: Side | null = null;
+  private readonly reader = new MoveReader();
+  private reading: Question | null = null;
+  private tip = '';
   private drill: Drill = 'combos';
   /** Targets when the set began, to show what moved. */
   private before = new Map<string, number>();
@@ -68,8 +78,24 @@ export class TrainScreen {
   leave(): void { this.forge.stop(); this.power.stop(); this.mode = 'home'; this.paint = null; }
 
   onEvent(e: InputEvent): void {
-    if (this.mode === 'forge') this.forge.onEvent(e);
+    // Skill moves are judged from the stick path instead; the plain inputs are still logged.
+    if (this.mode === 'forge' && (this.side !== 'moves' || e.type === 'press' || e.type === 'release' || e.type === 'stickPush')) this.forge.onEvent(e);
     if (this.mode === 'power') this.power.onEvent(e);
+  }
+
+  /** Every pad sample, not every drawn frame: a flick can be over in 40 ms. */
+  onSample(t: number): void {
+    const s = this.forge.state;
+    if (this.mode !== 'forge' || this.side !== 'moves' || s.kind !== 'ask' || s.shownAt === null) return;
+    const move = moveById.get(s.q.steps[0]?.action.id ?? '');
+    if (!move) return;
+    if (this.reading !== s.q) { this.reading = s.q; this.tip = ''; this.reader.begin(move, s.q.facing ?? 'up'); }
+    const { engine } = this.host.session;
+    const held = new Set<MoveMod>((['l1', 'r1', 'l2'] as const).filter((b) => (engine.values[BUTTONS.indexOf(b)] ?? 0) >= 0.25));
+    const out = this.reader.step(t, engine.left, engine.right, held);
+    if (!out) return;
+    if (!out.ok) this.tip = out.tip;
+    this.forge.answer(t, out.ok, out.ok ? move.id : out.performed);
   }
 
   frame(paused: boolean): void {
@@ -77,44 +103,54 @@ export class TrainScreen {
     const t = performance.now();
     const engine = this.host.session.engine;
     const neutral = engine.values.every((v) => v < 0.15) && !engine.left.x && !engine.left.y && !engine.right.x && !engine.right.y;
-    if (this.mode === 'forge') this.forge.frame(t, neutral);
+    // You can keep running forward between skill moves, as you would in a match.
+    const ready = this.side === 'moves' ? !engine.right.x && !engine.right.y && engine.values.every((v, i) => v < 0.15 || BUTTONS[i] === 'r2') : neutral;
+    if (this.mode === 'forge') this.forge.frame(t, ready);
     if (this.mode === 'power') this.power.frame(t, neutral);
     this.paint?.(t);
   }
 
   private reports(): Map<string, Report> { return reportAll(buildSkills(this.host.store.preset, this.host.store.value.targetMs), this.host.attempts.list, Date.now()); }
   private actions(): ActionDef[] { return this.host.store.preset.actions.filter((a) => a.context === this.side); }
-  private get side(): Context { return this.context ?? 'attack'; }
+  private get side(): Side { return this.chosen ?? 'attack'; }
+  private moveReports(tier?: Tier): Map<string, Report> {
+    return reportAll(buildMoves(MOVES.filter((m) => !tier || m.tier === tier), this.host.store.value.targetMs), this.host.attempts.list, Date.now());
+  }
 
   private question(last: string | null): Question | null {
-    const reports = this.reports();
+    const moves = this.side === 'moves';
+    const reports = moves ? this.moveReports(this.drill === 'spicy' || this.drill === 'essential' ? this.drill : undefined) : this.reports();
+    const context: Context = this.side === 'defend' ? 'defend' : 'attack';
     if (this.drill === 'chains') {
       const level = chainLevel(this.host.attempts.list);
-      const chain = pickChain(reports, this.side, level.length, last, Math.random);
+      const chain = pickChain(reports, context, level.length, last, Math.random);
       if (!chain) return null;
       const targetMs = chainTarget(chain, level.stretch);
       return { steps: chain.map((r) => r.skill), hintDelay: null, targetMs, limitMs: Math.max(4000, targetMs * 2) };
     }
-    const w = weights(reports, this.side);
-    if (this.drill === 'pressure') for (const [key, r] of reports) if (r.skill.action.context === this.side) w.set(key, isReady(r) ? Math.max(1, w.get(key) ?? 0) : 0);
+    const w = weights(reports, context);
+    if (this.drill === 'pressure') for (const [key, r] of reports) if (r.skill.action.context === context) w.set(key, isReady(r) ? Math.max(1, w.get(key) ?? 0) : 0);
     const pick = pickSkill(w, last, Math.random);
     const r = pick === null ? undefined : reports.get(pick);
     if (!r) return null;
-    if (this.drill === 'pressure') { const ms = pressureLimit(r, this.forge.survived); return { steps: [r.skill], hintDelay: null, targetMs: ms, limitMs: ms }; }
-    return { steps: [r.skill], hintDelay: hintDelay(this.host.attempts.list, r.skill.action.id), targetMs: r.paceMs, limitMs: 4000 };
+    // Once you know a move, you get it running sideways too, where every stick direction turns with you.
+    const facing: Facing = moves && isReady(r) ? (['right', 'left', 'up'] as const)[Math.floor(Math.random() * 3)] ?? 'up' : 'up';
+    if (this.drill === 'pressure') { const ms = pressureLimit(r, this.forge.survived); return { steps: [r.skill], hintDelay: null, targetMs: ms, limitMs: ms, facing }; }
+    return { steps: [r.skill], hintDelay: hintDelay(this.host.attempts.list, r.skill.action.id), targetMs: r.paceMs, limitMs: 4000, facing };
   }
 
   private go(mode: 'forge' | 'power', drill: Drill = 'combos'): void {
     if (!this.main) return;
     this.drill = drill;
-    this.host.session.setContext(mode === 'power' ? 'attack' : this.side);
+    this.host.session.setContext(mode === 'forge' && this.side === 'defend' ? 'defend' : 'attack');
     this.host.leaveMenus();
     this.mode = mode;
     const t = performance.now();
     if (mode === 'forge') {
-      this.before = new Map([...this.reports()].map(([key, r]) => [key, r.paceMs]));
-      this.forge.start(t, this.actions(), drill === 'pressure' ? { drill: PRESSURE, total: Infinity, lives: LIVES, neutralMs: 60, goodMs: 180, badMs: 1100 }
-        : drill === 'chains' ? { ...CALM, drill: CHAIN, total: 12, goodMs: 800 } : CALM);
+      this.before = new Map([...(this.side === 'moves' ? this.moveReports() : this.reports())].map(([key, r]) => [key, r.paceMs]));
+      const area = this.side === 'moves' ? { area: 'dribbling' as const } : {};
+      this.forge.start(t, this.side === 'moves' ? [] : this.actions(), drill === 'pressure' ? { drill: PRESSURE, total: Infinity, lives: LIVES, neutralMs: 60, goodMs: 180, badMs: 1100, ...area }
+        : drill === 'chains' ? { ...CALM, drill: CHAIN, total: 12, goodMs: 800 } : { ...CALM, ...area });
     } else this.power.start(t, this.host.store.preset.actions.filter((a) => a.context === 'attack'), cleanTuning(this.host.store.value.tuning).fullPowerMs);
     this.mount(this.main);
   }
@@ -124,8 +160,10 @@ export class TrainScreen {
   private home(main: HTMLElement): void {
     this.paint = null;
     const reports = this.reports();
-    const cracked = pressureNote(this.host.attempts.list, reports, this.host.nameOf);
-    const advice = [...(cracked ? [cracked] : []), ...notes(reports, this.host.nameOf)].slice(0, 3);
+    const moves = this.moveReports();
+    const all = new Map([...reports, ...moves]);
+    const cracked = pressureNote(this.host.attempts.list, all, this.host.nameOf);
+    const advice = [...(cracked ? [cracked] : []), ...notes(all, this.host.nameOf)].slice(0, 3);
     const bias = powerBias(this.host.attempts.list);
     const lines = advice.map((n) => h('li', {}, n.text));
     if (bias && Math.abs(bias.bias) >= 0.05 && lines.length < 3) {
@@ -133,13 +171,13 @@ export class TrainScreen {
     }
     const total = (c: Context): number => [...weights(reports, c).values()].reduce((a, b) => a + b, 0);
     // Whichever side needs more work leads, so defending does not quietly get skipped.
-    this.context ??= total('defend') > total('attack') ? 'defend' : 'attack';
-    const side = this.context;
-    const ready = [...reports.values()].filter((r) => r.skill.action.context === side && isReady(r)).length;
+    this.chosen ??= total('defend') > total('attack') ? 'defend' : 'attack';
+    const side = this.chosen;
+    const ready = [...(side === 'moves' ? moves : reports).values()].filter((r) => (side === 'moves' || r.skill.action.context === side) && isReady(r)).length;
     const open = ready >= MIN_READY;
     const chain = chainLevel(this.host.attempts.list);
     const best = pressureBest(this.host.attempts.list, side);
-    const pickSide = (c: Context, name: string): HTMLElement => h('button', { 'aria-pressed': c === side ? 'true' : 'false', click: () => { this.context = c; this.home(main); this.host.redrawn(); } }, name);
+    const pickSide = (c: Side): HTMLElement => h('button', { 'aria-pressed': c === side ? 'true' : 'false', click: () => { this.chosen = c; this.home(main); this.host.redrawn(); } }, SIDES[c]);
     const level = powerLevel(this.host.attempts.list);
     const barText = { shown: 'with the bar', half: 'bar fades halfway', hidden: 'no bar' }[level.bar];
 
@@ -147,25 +185,32 @@ export class TrainScreen {
       const a = r.skill.action;
       const pct = r.accuracy === null ? '' : `${Math.round(r.accuracy * 100)}%`;
       const label = r.state === 'locked' ? `After ${r.skill.needs.map(this.host.nameOf).join(', ')}` : r.tries ? `${pct}${r.medianMs === null ? '' : `, ${Math.round(r.medianMs)} ms, aim ${r.paceMs}`}` : 'New';
-      return h('li', { class: `skill ${r.state}` }, h('span', { class: 'skillname' }, a.name), h('span', { class: 'num' }, label), h('i', { style: `transform:scaleX(${Math.min(1, r.tries / 20) * (r.accuracy ?? 0)})` }));
+      return h('li', { class: `skill ${r.state}` }, h('span', { class: 'skillname' }, a.name, moveById.has(a.id) ? h('span', { class: 'stars', 'aria-label': `${moveById.get(a.id)?.stars ?? 0} star players` }, ` ${moveById.get(a.id)?.stars ?? 0}★`) : null), h('span', { class: 'num' }, label), h('i', { style: `transform:scaleX(${Math.min(1, r.tries / 20) * (r.accuracy ?? 0)})` }));
     };
-    const map = (c: Context): HTMLElement => {
-      const mine = [...reports.values()].filter((r) => r.skill.action.context === c);
+    const map = (name: string, mine: Report[]): HTMLElement => {
       const done = mine.filter((r) => r.state === 'solid' || r.state === 'automatic').length;
-      return h('section', {}, h('h2', {}, `${c === 'attack' ? 'Attacking' : 'Defending'}: ${done} of ${mine.length} solid`), h('ul', { class: 'map' }, ...mine.map(cell)));
+      return h('section', {}, h('h2', {}, `${name}: ${done} of ${mine.length} solid`), h('ul', { class: 'map' }, ...mine.map(cell)));
     };
     main.replaceChildren(h('div', { class: 'train' },
       h('section', { class: 'today' },
         h('div', { class: 'coach' }, h('h2', {}, 'Work on this'),
           lines.length ? h('ol', {}, ...lines) : h('p', { class: 'dim' }, this.host.attempts.list.length ? 'Nothing stands out yet. Keep doing sets.' : 'Not enough data. Do a set of combos and I will tell you what is slowing you down.')),
         h('div', { class: 'starts' },
-          h('div', { class: 'switch', role: 'group', 'aria-label': 'What to train' }, pickSide('attack', 'Attacking'), pickSide('defend', 'Defending')),
-          h('button', { class: 'primary', click: () => { this.go('forge'); } }, 'Combos'),
-          h('button', { class: 'second', disabled: !open, click: () => { this.go('forge', 'chains'); } }, `Chains, level ${chain.level}`),
+          h('div', { class: 'switch', role: 'group', 'aria-label': 'What to train' }, pickSide('attack'), pickSide('defend'), pickSide('moves')),
+          ...(side === 'moves' ? [
+            h('button', { class: 'primary', click: () => { this.go('forge', 'essential'); } }, 'Essentials'),
+            h('button', { class: 'second', click: () => { this.go('forge', 'spicy'); } }, 'Feeling spicy'),
+          ] : [
+            h('button', { class: 'primary', click: () => { this.go('forge'); } }, 'Combos'),
+            h('button', { class: 'second', disabled: !open, click: () => { this.go('forge', 'chains'); } }, `Chains, level ${chain.level}`),
+          ]),
           h('button', { class: 'second', disabled: !open, click: () => { this.go('forge', 'pressure'); } }, best ? `Pressure, best ${best}` : 'Pressure'),
-          open ? null : h('p', { class: 'dim' }, `Chains and pressure open once ${MIN_READY} moves are 80% right over 10 tries. You have ${ready}.`),
+          open ? null : h('p', { class: 'dim' }, `${side === 'moves' ? 'Pressure opens' : 'Chains and pressure open'} once ${MIN_READY} moves are 80% right over 10 tries. You have ${ready}.`),
           side === 'attack' ? h('button', { class: 'second', click: () => { this.go('power'); } }, `Power by feel, ${barText}`) : null)),
-      h('div', { class: 'maps' }, map('attack'), map('defend')),
+      side === 'moves'
+        ? h('div', { class: 'maps even' }, map('Essentials', [...moves.values()].filter((r) => moveById.get(r.skill.action.id)?.tier === 'essential')), map('Spicy', [...moves.values()].filter((r) => moveById.get(r.skill.action.id)?.tier === 'spicy')))
+        : h('div', { class: 'maps' }, map('Attacking', [...reports.values()].filter((r) => r.skill.action.context === 'attack')), map('Defending', [...reports.values()].filter((r) => r.skill.action.context === 'defend'))),
+      side === 'moves' ? h('p', { class: 'dim' }, 'Stars are what your player needs in the game. Learn a move running up the screen first; then it comes running left and right, where the stick turns with you.') : null,
       h('p', { class: 'dim' }, 'Solid means 18 of your last 20 right, without a hint, under the target time. Automatic means it still held up days later. Aim is your own target: beat it and it drops.')));
   }
 
@@ -181,11 +226,14 @@ export class TrainScreen {
     const pressure = this.drill === 'pressure';
     const count = h('p', { class: 'dim num' });
     const ask = h('p', { class: 'big ask', 'aria-live': 'assertive' });
+    const facing = h('p', { class: 'facing' });
+    const when = h('p', { class: 'dim' });
+    const moves = this.side === 'moves';
     const how = h('div', { class: 'how' });
     const fill = h('i');
     const clock = pressure ? h('div', { class: 'gauge clock' }, fill) : null;
     const verdict = h('p', { class: 'verdict', role: 'status' });
-    const stage = h('div', { class: this.drill === 'chains' ? 'react chain' : 'react' }, count, ask, how, clock, verdict, h('button', { click: () => { this.quit(); } }, 'Stop'));
+    const stage = h('div', { class: this.drill === 'chains' ? 'react chain' : this.side === 'moves' ? 'react moves' : 'react' }, count, moves ? facing : null, ask, how, moves && !pressure ? when : null, clock, verdict, h('button', { click: () => { this.quit(); } }, 'Stop'));
     main.replaceChildren(stage);
     this.paint = (t) => {
       const f = this.forge;
@@ -197,12 +245,16 @@ export class TrainScreen {
       if (key === this.drawn) return;
       this.drawn = key;
       const lives = f.lives === 1 ? 'Last life' : `${f.lives} lives`;
-      if (s.kind === 'gap') { ask.textContent = 'Hands ready'; count.textContent = pressure ? `${LIVES} lives. The clock gets shorter.` : this.side === 'attack' ? 'Attacking' : 'Defending'; }
+      if (s.kind === 'gap') { ask.textContent = 'Hands ready'; count.textContent = pressure ? `${LIVES} lives. The clock gets shorter.` : SIDES[this.side]; }
       if (s.kind === 'ask' || s.kind === 'verdict') {
         ask.replaceChildren(...s.q.steps.flatMap((x, i) => [...(i ? [h('span', { class: 'then' }, 'then')] : []), h('span', { class: i < step ? 'did' : '' }, x.action.name)]));
         // Under pressure the answer only appears after a mistake, or it would flash past.
         const show = hint && !(pressure && s.kind === 'verdict' && isCorrect(s.attempt));
-        how.replaceChildren(...(show ? s.q.steps.map((x) => prompt(x.action.binding)) : []));
+        const move = moveById.get(s.q.steps[0]?.action.id ?? '');
+        const way = s.q.facing ?? 'up';
+        how.replaceChildren(...(!show ? [] : move ? [movePrompt(move, way)] : s.q.steps.map((x) => prompt(x.action.binding))));
+        when.textContent = show && move ? move.when : '';
+        facing.replaceChildren(h('span', { class: `runner ${way}`, 'aria-hidden': 'true' }, '↑'), ` ${FACING[way]}`);
         count.textContent = pressure ? `${f.survived} survived. ${lives}` : `${Math.min(f.opts.total, f.done.length + (s.kind === 'ask' ? 1 : 0))} of ${f.opts.total}`;
       }
       stage.dataset['result'] = s.kind === 'verdict' ? ({ hit: 'good', slow: 'slow', wrong: 'bad', missed: 'bad', cancelled: '' })[s.attempt.result] : '';
@@ -223,8 +275,8 @@ export class TrainScreen {
     }
     const inside = d.filter((a) => a.result === 'hit').length;
     const lines = [`${inside} inside the target time.`, names.length ? `Missed: ${names.join(', ')}.` : 'No mistakes.'];
-    if (this.drill === 'combos') {
-      const moved = [...this.reports()].flatMap(([key, r]) => {
+    if (this.drill !== 'chains') {
+      const moved = [...(this.side === 'moves' ? this.moveReports() : this.reports())].flatMap(([key, r]) => {
         const was = this.before.get(key);
         // The first ten tries only find your level, so that is not progress to announce.
         return was !== undefined && was !== r.paceMs && r.tries >= 20 ? [`${this.host.nameOf(key)} ${was} to ${r.paceMs} ms`] : [];
@@ -237,6 +289,7 @@ export class TrainScreen {
   private verdict(a: Attempt): string {
     if (a.result === 'hit') return `${a.responseMs ?? 0} ms`;
     if (a.result === 'slow') return `Right, but ${a.responseMs ?? 0} ms. Beat ${a.targetMs ?? 0}.`;
+    if (a.result === 'wrong' && this.side === 'moves') return `${a.performedActionId ? `That was ${this.host.nameOf(a.performedActionId)}. ` : ''}${this.tip}`;
     const did = a.performedActionId ? `That was ${this.host.nameOf(a.performedActionId)}.` : 'Out of time.';
     return `${did} ${a.nearMiss ? WHY[a.nearMiss.reason](a.nearMiss.ms) : ''}`.trim();
   }

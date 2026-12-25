@@ -161,3 +161,20 @@ button.second { font-size: 24px; padding: 10px 22px; }
 .chain > .how .prompt { font-size: 24px; }
 .clock { height: 20px; }
 .clock i { inset: 0; transform: scaleX(1); }
+
+.maps.even { grid-template-columns: 1fr 1fr; }
+.stars { color: var(--dim); font-size: 16px; white-space: nowrap; }
+.stick { display: inline-grid; justify-items: center; gap: 4px; }
+.stick svg { width: 116px; height: 116px; }
+.stick .rim { fill: var(--turf); stroke: #5f7f6d; stroke-width: 2; }
+.stick path { fill: none; stroke: var(--volt); stroke-width: 6; stroke-linecap: round; stroke-linejoin: round; }
+.stick .dot { fill: var(--volt); }
+.stick .note { font-size: 18px; }
+.prompt.move { gap: 14px; justify-content: center; }
+.facing { font-size: 24px; }
+.runner { display: inline-block; color: var(--volt); font-weight: 700; font-size: 34px; line-height: 1; }
+.runner.right { transform: rotate(90deg); } .runner.left { transform: rotate(-90deg); }
+.moves { gap: 12px; }
+.moves .ask { min-height: 0; font-size: clamp(44px, 5vw, 76px); }
+.moves .how { min-height: 150px; }
+.moves .verdict { min-height: 1.4em; }

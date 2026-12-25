@@ -1,5 +1,6 @@
 import type { ActionDef, Context, ControlPreset, NearMissReason } from '../contracts/input';
 import type { Attempt } from '../contracts/attempt';
+import type { Move } from '../config/moves';
 
 export const FORGE = 'combo-forge';
 const WINDOW = 20;
@@ -47,6 +48,16 @@ export function buildSkills(preset: ControlPreset, baseMs: number): Skill[] {
       case 'state': return { action, needs: [], targetMs: baseMs + b.minHoldMs + 100 * (b.hold.length - 1) };
       default: return { action, needs: [], targetMs: baseMs + 100 };
     }
+  });
+}
+
+/** Skill moves in the same shape, so they get the same targets, reviews and pressure. The game decides nothing here: times are our starting guess. */
+export function buildMoves(moves: readonly Move[], baseMs: number): Skill[] {
+  return moves.map((m) => {
+    const parts = m.code.split(',');
+    const sweeps = parts.reduce((n, p) => n + p.replace(/[l_]/g, '').length - 1, 0);
+    const targetMs = baseMs + (parts.length - 1) * 200 + sweeps * 130 + (m.code.includes('_') ? 200 : 0) + (m.mods.length ? 120 : 0);
+    return { action: { id: m.id, name: m.name, context: 'attack', binding: { type: 'rightStick' }, power: false }, needs: [], targetMs };
   });
 }
 
