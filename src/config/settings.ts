@@ -12,6 +12,8 @@ const settingsSchema = z.object({
   /** Response target for a plain button; harder inputs get extra time on top. */
   targetMs: z.number().min(300).max(1500).catch(700),
   rumble: z.boolean().catch(true),
+  /** Above for clarity, side to look like the real game. */
+  camera: z.enum(['above', 'side']).catch('side'),
   presetId: z.string().catch(CLASSIC.id),
   customPresets: z.array(presetSchema).catch([]),
   /** Remaps by the pad's browser id. */

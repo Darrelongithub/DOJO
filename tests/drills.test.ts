@@ -56,7 +56,8 @@ describe('levels', () => {
     expect(drillLevel([...five(5), ...five(4), ...five(1)], 'fin-box')).toBe(2);
     expect(drillLevel(five(0), 'fin-box')).toBe(1);
   });
-  it('starts where the placement test put you', () => { expect(drillLevel([rep(true, `${PLACEMENT}fin-box`, 4), ...five(4)], 'fin-box')).toBe(5); });
+  it('starts where the placement test put you', () => { expect(drillLevel([rep(true, `${PLACEMENT}finishing`, 4), ...five(4)], 'fin-box', 1, 'finishing')).toBe(5);
+    expect(drillReports(DRILLS, [rep(true, `${PLACEMENT}finishing`, 4)]).get('fin-1v1')?.level).toBe(4); expect(drillReports(DRILLS, [rep(true, `${PLACEMENT}finishing`, 4)]).get('pass-rondo')?.level).toBe(1); });
   it('says why you keep missing and opens the next drill after three good reps', () => {
     const r = drillReports(DRILLS, five(3));
     expect(r.get('fin-box')).toMatchObject({ tries: 5, why: { text: 'Keeper saved it', count: 2 } });

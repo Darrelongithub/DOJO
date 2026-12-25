@@ -4,7 +4,7 @@ import { SHAPES, SIZES, STYLES } from './styles';
 import type { StyleId } from './styles';
 import type { Tuning } from './tuning';
 
-export interface MatchOptions { players: 5 | 7 | 11; style: StyleId; level: number; minutes: number; seed: number; tuning: Tuning; known?: Habits | null; score?: [number, number] }
+export interface MatchOptions { players: 5 | 7 | 11; style: StyleId; level: number; minutes: number; seed: number; tuning: Tuning; known?: Habits | null; score?: [number, number]; kickOff?: Team }
 
 /** Two full teams in formation, you kick off. */
 export function fullMatch(o: MatchOptions): Match {
@@ -15,6 +15,6 @@ export function fullMatch(o: MatchOptions): Match {
   });
   return new Match({
     size, men: [...team(0), ...team(1)], ball: { x: 0, y: 0 }, tuning: o.tuning, styles: [STYLES.balanced, STYLES[o.style]], level: o.level, seed: o.seed, rules: true,
-    clockS: o.minutes * 60, start: { kind: 'kick-off', team: 0 }, known: o.known ?? null, ...(o.score ? { score: o.score } : {}),
+    clockS: o.minutes * 60, start: { kind: 'kick-off', team: o.kickOff ?? 0 }, known: o.known ?? null, ...(o.score ? { score: o.score } : {}),
   });
 }

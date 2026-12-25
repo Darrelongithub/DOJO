@@ -4,22 +4,21 @@ import { BOARDS, wrap } from '../sim/world';
 import type { World } from '../sim/world';
 
 interface Pose { ball: Vec; z: number; player: Vec; facing: number }
-const VOLT = '#d8ff3e';
-const CHALK = '#eef5ef';
+export const VOLT = '#d8ff3e';
+export const CHALK = '#eef5ef';
 
 export function poseOf(w: World): Pose { return { ball: { ...w.ball.pos }, z: w.ball.z, player: { ...w.player.pos }, facing: w.player.facing }; }
 
 /** Top-down pitch on a canvas. Reads the simulation, never changes it. */
 export class PitchView {
   readonly el = document.createElement('canvas');
-  private readonly g: CanvasRenderingContext2D;
-  private cam: Vec | null = null;
+  protected readonly g: CanvasRenderingContext2D;
+  protected cam: Vec | null = null;
   private trail: { x: number; y: number; z: number }[] = [];
-  private stride = 0;
   private roll = 0;
-  private lastBall: Vec = { x: 0, y: 0 };
-  private lastPlayer: Vec = { x: 0, y: 0 };
-  private shakeAmt = 0;
+  protected lastBall: Vec = { x: 0, y: 0 };
+  private strides = new Map<number, { at: Vec; phase: number }>();
+  protected shakeAmt = 0;
   private net = { amt: 0, y: 0, side: 1, age: 0 };
 
   constructor() {
@@ -73,36 +72,38 @@ export class PitchView {
     this.goals(dt);
     this.boards();
     this.shadows(me, ball, z);
-    this.body(me, facing, dt);
-    this.ballAt(w, ball, z, dt);
-    this.meter(w, me);
-    this.lastBall = { ...ball }; this.lastPlayer = me;
+    this.body(me, facing, this.stepOf(-1, me, dt));
+    this.ballAt(w.ball.vel, ball, z, dt);
+    this.meter(w.charging, me);
   }
 
-  private ground(): void {
+  protected ground(size: Vec = PITCH): void {
     const { g } = this;
-    const X = PITCH.x; const Y = PITCH.y;
-    for (let i = 0; i < 20; i++) { g.fillStyle = i % 2 ? '#1a3a27' : '#1e422d'; g.fillRect(-X + i * 5.25, -Y, 5.3, Y * 2); }
+    const X = size.x; const Y = size.y;
+    // Smaller pitches keep full-size goals but get smaller boxes.
+    const k = Math.min(1, Y / 28);
+    const stripe = X / 10;
+    for (let i = 0; i < 20; i++) { g.fillStyle = i % 2 ? '#1a3a27' : '#1e422d'; g.fillRect(-X + i * stripe, -Y, stripe + 0.05, Y * 2); }
     g.strokeStyle = 'rgba(238,245,239,.75)'; g.fillStyle = 'rgba(238,245,239,.75)'; g.lineWidth = 0.13;
     g.strokeRect(-X, -Y, X * 2, Y * 2);
-    g.beginPath(); g.moveTo(0, -Y); g.lineTo(0, Y); g.moveTo(9.15, 0); g.arc(0, 0, 9.15, 0, Math.PI * 2); g.stroke();
+    g.beginPath(); g.moveTo(0, -Y); g.lineTo(0, Y); g.moveTo(9.15 * k, 0); g.arc(0, 0, 9.15 * k, 0, Math.PI * 2); g.stroke();
     for (const d of [-1, 1]) {
-      g.strokeRect(d * X, -20.16, -d * 16.5, 40.32);
-      g.strokeRect(d * X, -9.16, -d * 5.5, 18.32);
-      const spot = d * (X - 11);
+      g.strokeRect(d * X, -20.16 * k, -d * 16.5 * k, 40.32 * k);
+      g.strokeRect(d * X, -Math.max(5.2, 9.16 * k), -d * 5.5 * k, Math.max(10.4, 18.32 * k));
+      const spot = d * (X - 11 * k);
       const a = Math.acos(5.5 / 9.15);
-      g.beginPath(); g.arc(spot, 0, 9.15, (d > 0 ? Math.PI : 0) - a, (d > 0 ? Math.PI : 0) + a); g.stroke();
+      g.beginPath(); g.arc(spot, 0, 9.15 * k, (d > 0 ? Math.PI : 0) - a, (d > 0 ? Math.PI : 0) + a); g.stroke();
       g.beginPath(); g.arc(spot, 0, 0.2, 0, Math.PI * 2); g.fill();
     }
     g.beginPath(); g.arc(0, 0, 0.2, 0, Math.PI * 2); g.fill();
   }
 
-  private goals(dt: number): void {
+  protected goals(dt: number, halfLength: number = PITCH.x): void {
     const { g, net } = this;
     net.age += dt;
     const wave = net.amt * Math.exp(-3.5 * net.age) * Math.cos(net.age * 16);
     for (const d of [-1, 1]) {
-      const x = d * PITCH.x;
+      const x = d * halfLength;
       const push = (y: number): number => (d === net.side ? wave * Math.exp(-((y - net.y) ** 2) / 2.5) : 0);
       g.fillStyle = 'rgba(6,11,8,.5)'; g.fillRect(x, -GOAL.half, d * GOAL.depth, GOAL.half * 2);
       g.strokeStyle = 'rgba(238,245,239,.35)'; g.lineWidth = 0.04;
@@ -148,27 +149,32 @@ export class PitchView {
     g.beginPath(); g.ellipse(ball.x + 0.08 + z * 0.45, ball.y + 0.1 + z * 0.55, 0.24 + z * 0.02, 0.2 + z * 0.02, 0, 0, Math.PI * 2); g.fill();
   }
 
-  private body(me: Vec, facing: number, dt: number): void {
+  /** Leg swing, from how far he moved since the last draw. */
+  protected stepOf(id: number, at: Vec, dt: number): number {
+    const was = this.strides.get(id) ?? { at, phase: 0 };
+    const moved = Math.hypot(at.x - was.at.x, at.y - was.at.y);
+    const phase = was.phase + (moved < 3 ? moved * 2.4 : 0);
+    this.strides.set(id, { at: { ...at }, phase });
+    return Math.sin(phase) * 0.45 * (dt > 0 && moved < 3 ? Math.min(1, moved / dt / 5) : 0);
+  }
+
+  protected body(me: Vec, facing: number, step: number, shirt = CHALK): void {
     const { g } = this;
-    const moved = Math.hypot(me.x - this.lastPlayer.x, me.y - this.lastPlayer.y);
-    if (moved < 3) this.stride += moved * 2.4;
-    const swing = dt > 0 ? Math.min(1, moved / dt / 5) : 0;
-    const step = Math.sin(this.stride) * 0.45 * swing;
     g.save(); g.translate(me.x, me.y); g.rotate(facing); g.scale(1.35, 1.35);
     g.fillStyle = '#0a120e';
     for (const d of [-1, 1]) { g.beginPath(); g.ellipse(0.12 + d * step, d * 0.2, 0.26, 0.12, 0, 0, Math.PI * 2); g.fill(); }
     g.strokeStyle = '#c98f66'; g.lineWidth = 0.17; g.lineCap = 'round';
     for (const d of [-1, 1]) { g.beginPath(); g.moveTo(0, d * 0.45); g.lineTo(0.05 - d * step * 0.8, d * 0.62); g.stroke(); }
-    g.fillStyle = CHALK; g.beginPath(); g.ellipse(0, 0, 0.3, 0.54, 0, 0, Math.PI * 2); g.fill();
+    g.fillStyle = shirt; g.beginPath(); g.ellipse(0, 0, 0.3, 0.54, 0, 0, Math.PI * 2); g.fill();
     g.fillStyle = '#c98f66'; g.beginPath(); g.arc(0.06, 0, 0.23, 0, Math.PI * 2); g.fill();
     g.fillStyle = '#20150f'; g.beginPath(); g.arc(0.01, 0, 0.23, 0.9, Math.PI * 2 - 0.9); g.fill();
     g.restore();
   }
 
-  private ballAt(w: World, ball: Vec, z: number, dt: number): void {
+  protected ballAt(vel: Vec, ball: Vec, z: number, dt: number, lift = 0.35): void {
     const { g } = this;
-    const at = { x: ball.x, y: ball.y - z * 0.35 };
-    const speed = Math.hypot(w.ball.vel.x, w.ball.vel.y);
+    const at = { x: ball.x, y: ball.y - z * lift };
+    const speed = Math.hypot(vel.x, vel.y);
     this.trail.push({ ...at, z });
     const jumped = Math.hypot(ball.x - this.lastBall.x, ball.y - this.lastBall.y) > 6;
     if (jumped) this.trail = [];
@@ -185,20 +191,21 @@ export class PitchView {
     const r = 0.28 * (1 + z * 0.09);
     if (!jumped) this.roll += Math.hypot(ball.x - this.lastBall.x, ball.y - this.lastBall.y) / 0.25;
     g.fillStyle = '#fff'; g.beginPath(); g.arc(at.x, at.y, r, 0, Math.PI * 2); g.fill();
-    g.save(); g.clip(); g.translate(at.x, at.y); g.rotate(Math.atan2(w.ball.vel.y, w.ball.vel.x || 0.001));
+    g.save(); g.clip(); g.translate(at.x, at.y); g.rotate(Math.atan2(vel.y, vel.x || 0.001));
     g.fillStyle = '#18241d';
     for (let i = 0; i < 3; i++) {
       const a = this.roll + (i * Math.PI * 2) / 3;
       if (Math.cos(a) > 0) { g.beginPath(); g.ellipse(Math.sin(a) * r, (i - 1) * r * 0.45, r * 0.3 * Math.cos(a), r * 0.3, 0, 0, Math.PI * 2); g.fill(); }
     }
     g.restore();
+    this.lastBall = { ...ball };
   }
 
-  private meter(w: World, me: Vec): void {
+  protected meter(charging: number | null, me: Vec): void {
     const { g } = this;
-    if (w.charging === null) return;
+    if (charging === null) return;
     const y = me.y + 1.1;
     g.fillStyle = 'rgba(6,11,8,.8)'; g.fillRect(me.x - 1.3, y, 2.6, 0.34);
-    g.fillStyle = VOLT; g.fillRect(me.x - 1.23, y + 0.07, 2.46 * w.charging, 0.2);
+    g.fillStyle = VOLT; g.fillRect(me.x - 1.23, y + 0.07, 2.46 * charging, 0.2);
   }
 }

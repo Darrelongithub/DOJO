@@ -1,10 +1,7 @@
-import { openDB } from 'idb';
 import type { IDBPDatabase } from 'idb';
 import { attemptSchema } from '../contracts/attempt';
 import type { Attempt } from '../contracts/attempt';
-
-const NAME = 'dojo';
-const TABLE = 'attempts';
+import { database, REPS as TABLE } from './db';
 
 /** Everything you have ever attempted. Kept in memory for the coach, written through to IndexedDB. */
 export class AttemptStore {
@@ -16,7 +13,7 @@ export class AttemptStore {
   static async open(): Promise<AttemptStore> {
     const s = new AttemptStore();
     try {
-      s.db = await openDB(NAME, 1, { upgrade: (db) => { db.createObjectStore(TABLE, { keyPath: 'id' }); } });
+      s.db = await database();
       const rows: unknown[] = await s.db.getAll(TABLE);
       for (const r of rows) { const p = attemptSchema.safeParse(r); if (p.success) s.list.push(p.data); }
       s.list.sort((a, b) => a.at - b.at);

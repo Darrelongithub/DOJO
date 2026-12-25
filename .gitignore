@@ -5,3 +5,6 @@ dist/
 !.env.example
 *.local
 .DS_Store
+
+# AI usage counts and cached answers
+.dojo-ai.json

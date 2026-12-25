@@ -41,9 +41,12 @@ export class MoveReader {
   private mods = new Set<MoveMod>();
   private lastAt = 0;
 
-  begin(move: Move, facing: Facing): void {
-    this.want = move; this.quarters = TURNS[facing]; this.trips = []; this.open = null; this.left = undefined; this.mods.clear();
+  /** `facing` may also be quarter turns clockwise from up the screen, for a player running any way. */
+  begin(move: Move, facing: Facing | number): void {
+    this.want = move; this.quarters = typeof facing === 'number' ? facing : TURNS[facing]; this.trips = []; this.open = null; this.left = undefined; this.mods.clear();
   }
+
+  get started(): boolean { return this.trips.length > 0; }
 
   step(t: number, leftRaw: Vec, rightRaw: Vec, held: ReadonlySet<MoveMod>): Outcome | null {
     if (!this.want) return null;
@@ -133,5 +136,45 @@ export class MoveReader {
     if (flat(want.code).startsWith(flat(did))) return 'You stopped halfway.';
     const words = did.split(',').map((p) => (p.startsWith('l') ? 'left stick ' : '') + [...p.replace(/[l_]/g, '')].map((c) => SAY[c] ?? '').join(' round to '));
     return `The stick went ${words.join(', then ')}.`;
+  }
+}
+
+/** How long to wait for the rest of a longer move that starts the same way. */
+const LONGER_MS = 190;
+const codeStarts = (long: Move, short: Move): boolean => long !== short && long.code.startsWith(short.code) && long.mods.length === short.mods.length && long.mods.every((m) => short.mods.includes(m));
+
+/** Names whichever skill move you just did, for the pitch, where nobody asked for one in particular. */
+export class MoveSpotter {
+  private readers = MOVES.map((move) => ({ move, reader: new MoveReader(), live: false }));
+  private busy = false;
+  private found: { move: Move; t: number } | null = null;
+
+  reset(): void { this.busy = false; this.found = null; }
+
+  step(t: number, quarters: number, left: Vec, right: Vec, held: ReadonlySet<MoveMod>): Move | null {
+    const out = Math.hypot(right.x, right.y) >= OUT;
+    if (!this.busy) {
+      // Every move opens with the right stick except the ones that drag with the left.
+      if (!out && !(held.has('l1') && held.has('r1'))) return null;
+      this.busy = true; this.found = null;
+      for (const r of this.readers) { r.reader.begin(r.move, quarters); r.live = true; }
+    }
+    for (const r of this.readers) {
+      if (!r.live) continue;
+      const o = r.reader.step(t, left, right, held);
+      if (!o) continue;
+      r.live = false;
+      if (o.ok && (!this.found || r.move.code.length > this.found.move.code.length)) this.found = { move: r.move, t };
+    }
+    const f = this.found;
+    if (f) {
+      const more = this.readers.some((r) => r.live && codeStarts(r.move, f.move));
+      if (more && t - f.t < LONGER_MS) return null;
+      this.reset();
+      return f.move;
+    }
+    // Every reader gives up by itself once the stick has been quiet, unless nothing ever moved.
+    if (!this.readers.some((r) => r.live) || (!out && !this.readers.some((r) => r.live && r.reader.started) && !(held.has('l1') && held.has('r1')))) this.busy = false;
+    return null;
   }
 }

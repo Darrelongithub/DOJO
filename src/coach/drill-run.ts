@@ -15,7 +15,7 @@ const AHEAD = 13;
 
 export type RunState = { kind: 'ready'; until: number } | { kind: 'live' } | { kind: 'verdict'; good: boolean; note: string; until: number } | { kind: 'finished'; failed: boolean };
 interface Hooks { record: (a: Attempt) => void; id: () => string; wallClock: () => number }
-export interface RunOptions { level: number; tuning: Tuning; reps?: number; known?: Habits | null; drillId?: string; seed?: number }
+export interface RunOptions { level: number; tuning: Tuning; reps?: number; known?: Habits | null; drillId?: string; seed?: number; /** Moves the level every rep to find yours. Four misses do not end it. */ placement?: boolean }
 
 /** One set of a pitch drill: sets up each rep, referees it, scores it. Knows nothing about screens. */
 export class DrillRun {
@@ -26,6 +26,7 @@ export class DrillRun {
   readonly reps: number;
   /** Reps a team-mate settled without you. They do not count. */
   voids = 0;
+  level: number;
   /** For `passes` and `reach`. */
   progress = 0;
   gates: Vec[] = [];
@@ -38,24 +39,25 @@ export class DrillRun {
   private fooled = false;
   private involved = true;
   private acting = false;
+  private idle = 0;
   private lastPass = '';
 
   constructor(readonly drill: Drill, readonly opts: RunOptions, private readonly hooks: Hooks) {
-    this.sessionId = hooks.id(); this.reps = opts.reps ?? drill.reps;
+    this.sessionId = hooks.id(); this.reps = opts.reps ?? drill.reps; this.level = opts.level;
     this.match = this.setUp();
   }
 
   get rep(): number { return this.done.length; }
   get misses(): number { return this.done.filter((a) => a.result !== 'hit').length; }
-  get score(): number { return this.done.filter((a) => a.result === 'hit').length * this.opts.level * 10; }
+  get score(): number { return this.done.reduce((n, a) => n + (a.result === 'hit' ? (a.level ?? 1) * 10 : 0), 0); }
   /** Tighter as the level climbs. Holding on gets longer instead. */
   get limitS(): number {
     const t = this.drill.timeLimitS;
-    const f = (this.opts.level - 1) / 9;
+    const f = (this.level - 1) / 9;
     return this.drill.win === 'keep' || this.drill.win === 'stop' ? t * (0.8 + f * 0.6) : t * (1.15 - f * 0.35);
   }
   get leftS(): number { return this.state.kind === 'live' ? Math.max(0, this.limitS - (this.clock - this.liveAt) / 1000) : this.limitS; }
-  get seed(): number { return (this.opts.seed ?? 1) * 1000 + this.rep * 37 + this.opts.level + this.voids * 7919; }
+  get seed(): number { return (this.opts.seed ?? 1) * 1000 + this.rep * 37 + this.level + this.voids * 7919; }
 
   /** Same drill, level and rep number always gives the same picture, so your ghost is a fair race. */
   private setUp(): Match {
@@ -69,7 +71,7 @@ export class DrillRun {
     const s = drill.scenario;
     const shift = fixed || drill.start !== 'open' ? { x: 0, y: 0 } : { x: (rnd() - 0.5) * 4, y: (rnd() - 0.5) * 4 };
     const ball = { x: s.ball.x + shift.x, y: (s.ball.y + shift.y) * flip };
-    const men: ManSetup[] = s.players.filter((p) => p.from <= opts.level).map((p) => {
+    const men: ManSetup[] = s.players.filter((p) => p.from <= this.level).map((p) => {
       // Whoever starts on the ball must stay on it.
       const on = dist(p.pos, s.ball) < 1.5;
       const pos = on ? { x: p.pos.x + shift.x, y: (p.pos.y + shift.y) * flip } : p.behaviour === 'keeper' ? { ...p.pos } : move(p.pos, 3.2);
@@ -78,10 +80,10 @@ export class DrillRun {
       return { team, pos, role: p.behaviour === 'user' && mine ? 'keeper' : p.behaviour, facing: team === 0 ? (drill.side === 'away' ? Math.atan2(ball.y - pos.y, ball.x - pos.x) : 0) : Math.PI };
     });
     const g = new Match({
-      size: { x: 52.5, y: 34 }, men, ball, tuning: opts.tuning, styles: [STYLES.balanced, drill.side === 'away' ? STYLES.counter : STYLES.balanced], level: (opts.level - 1) / 9,
+      size: { x: 52.5, y: 34 }, men, ball, tuning: opts.tuning, styles: [STYLES.balanced, drill.side === 'away' ? STYLES.counter : STYLES.balanced], level: (this.level - 1) / 9,
       seed: this.seed, rules: false, clockS: null, known: opts.known ?? null, ...(drill.start === 'open' ? {} : { start: { kind: drill.start, team: drill.side === 'home' ? 0 : 1 } }),
     });
-    const user = s.players.filter((p) => p.from <= opts.level).findIndex((p) => p.behaviour === 'user');
+    const user = s.players.filter((p) => p.from <= this.level).findIndex((p) => p.behaviour === 'user');
     const me = g.men[user];
     if (me && drill.start === 'open') g.me = me;
     if (me && drill.win === 'save') { me.role = 'keeper'; me.keeper = true; g.me = me; }
@@ -98,7 +100,7 @@ export class DrillRun {
     if (s.kind === 'finished') return [];
     if (s.kind === 'ready') { if (this.clock >= s.until) { this.state = { kind: 'live' }; this.liveAt = this.clock; } return []; }
     if (s.kind === 'verdict' && this.clock >= s.until) {
-      const failed = this.misses >= MAX_MISSES;
+      const failed = this.misses >= MAX_MISSES && !this.opts.placement;
       if (failed || this.rep >= this.reps) { this.state = { kind: 'finished', failed }; return []; }
       this.match = this.setUp(); this.state = { kind: 'ready', until: this.clock + READY_MS };
       return [];
@@ -185,16 +187,20 @@ export class DrillRun {
 
   private end(good: boolean, note: string): void {
     if (good && !this.involved) {
+      // Twice is not bad luck, it is standing around.
+      if (++this.idle >= 2) { this.idle = 0; this.end(false, 'You never got involved'); return; }
       this.voids++;
       this.state = { kind: 'verdict', good: false, note: 'A team-mate did that, not you. Again', until: this.clock + 900 };
       return;
     }
+    this.idle = 0;
     const a: Attempt = {
       v: 1, id: this.hooks.id(), sessionId: this.sessionId, at: Math.round(this.hooks.wallClock()), drillId: this.opts.drillId ?? this.drill.id, area: this.drill.area,
       requestedActionId: this.drill.actionIds[0] ?? null, performedActionId: this.lastPass || null, result: good ? 'hit' : 'missed', responseMs: Math.round(this.clock - this.liveAt),
-      power: null, targetPower: null, targetMs: Math.round(this.limitS * 1000), level: this.opts.level, note, hinted: false, nearMiss: null, inputs: [],
+      power: null, targetPower: null, targetMs: Math.round(this.limitS * 1000), level: this.level, note, hinted: false, nearMiss: null, inputs: [],
     };
     this.done.push(a); this.hooks.record(a);
+    if (this.opts.placement) this.level = good ? Math.min(9, this.level + 2) : Math.max(1, this.level - 1);
     this.state = { kind: 'verdict', good, note, until: this.clock + (good ? 1100 : 1600) };
     this.shot = false; this.firstTime = false;
   }

@@ -5,5 +5,5 @@
     "noUnusedParameters": true, "noFallthroughCasesInSwitch": true, "verbatimModuleSyntax": true,
     "isolatedModules": true, "skipLibCheck": true, "noEmit": true
   },
-  "include": ["src", "tests", "vite.config.ts"]
+  "include": ["src", "tests", "server", "vite.config.ts"]
 }
