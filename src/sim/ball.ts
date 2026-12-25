@@ -41,10 +41,10 @@ export function moveBall(b: BallState, dt: number, k: Tuning): BallHit | null {
 }
 
 /** Goal frame, goal and out of play, from where the ball crossed the line this tick (so fast shots cannot tunnel through a post). */
-export function crossLine(b: BallState, was: { x: number; y: number; z: number }): BallHit | null {
+export function crossLine(b: BallState, was: { x: number; y: number; z: number }, size: { x: number; y: number } = PITCH): BallHit | null {
   const side = Math.sign(b.pos.x);
-  if (Math.abs(b.pos.x) >= PITCH.x && Math.abs(was.x) < PITCH.x) {
-    const f = (PITCH.x - Math.abs(was.x)) / (Math.abs(b.pos.x) - Math.abs(was.x));
+  if (Math.abs(b.pos.x) >= size.x && Math.abs(was.x) < size.x) {
+    const f = (size.x - Math.abs(was.x)) / (Math.abs(b.pos.x) - Math.abs(was.x));
     const y = was.y + (b.pos.y - was.y) * f;
     const z = was.z + (b.z - was.z) * f;
     const speed = Math.hypot(b.vel.x, b.vel.y, b.vz);
@@ -57,7 +57,7 @@ export function crossLine(b: BallState, was: { x: number; y: number; z: number }
       const off = (post ? postGap : barGap) / FRAME_R;
       const back = 1 - 2 * off * off;
       if (back > 0) {
-        b.pos = { x: side * (PITCH.x - 0.01), y }; b.z = Math.max(0, z);
+        b.pos = { x: side * (size.x - 0.01), y }; b.z = Math.max(0, z);
         b.vel.x *= -0.7 * back;
         if (post) b.vel.y += Math.sign(y) * off * speed * 0.6; else b.vz += off * speed * 0.6;
         b.spin = { side: 0, top: 0 };
@@ -67,15 +67,15 @@ export function crossLine(b: BallState, was: { x: number; y: number; z: number }
     }
     return postGap < 0 && barGap < 0 ? { type: 'goal', speed, y, z } : { type: 'out' };
   }
-  return Math.abs(b.pos.y) > PITCH.y && Math.abs(was.y) <= PITCH.y ? { type: 'out' } : null;
+  return Math.abs(b.pos.y) > size.y && Math.abs(was.y) <= size.y ? { type: 'out' } : null;
 }
 
 /** Keeps a scored ball inside the netting. */
-export function holdInNet(b: BallState, dt: number): void {
+export function holdInNet(b: BallState, dt: number, x: number = PITCH.x): void {
   const side = Math.sign(b.pos.x);
-  const back = PITCH.x + GOAL.depth;
+  const back = x + GOAL.depth;
   if (Math.abs(b.pos.x) > back) { b.pos.x = side * back; b.vel.x *= -0.08; }
-  if (Math.abs(b.pos.x) < PITCH.x + BALL_R) { b.pos.x = side * (PITCH.x + BALL_R); b.vel.x = 0; }
+  if (Math.abs(b.pos.x) < x + BALL_R) { b.pos.x = side * (x + BALL_R); b.vel.x = 0; }
   if (Math.abs(b.pos.y) > GOAL.half) { b.pos.y = Math.sign(b.pos.y) * GOAL.half; b.vel.y *= -0.08; }
   if (b.z > GOAL.height) { b.z = GOAL.height; b.vz = 0; }
   const f = Math.exp(-3 * dt);

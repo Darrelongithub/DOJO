@@ -17,6 +17,10 @@ export const attemptSchema = z.object({
   targetPower: z.number().min(0).max(1).nullable(),
   /** The time you were being pushed to beat. Older reps did not record it. */
   targetMs: z.number().min(0).nullable().default(null),
+  /** Difficulty 1 to 10 for drills that move with you. */
+  level: z.number().min(1).max(10).nullable().optional(),
+  /** Why a rep failed, in a few words. */
+  note: z.string().max(120).nullable().optional(),
   /** The answer was on screen, so this does not count towards mastery. */
   hinted: z.boolean(),
   /** What the recogniser said went wrong, when it knew. */

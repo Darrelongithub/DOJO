@@ -1,14 +1,14 @@
-import { TICK_HZ } from '../contracts/game-state';
 import type { BallState, PlayerState } from '../contracts/game-state';
 import type { Vec } from '../contracts/input';
 import { InputBuffer } from '../input/buffer';
 import { crossLine, GOAL, holdInNet, moveBall, PITCH } from './ball';
+import { aimShot, checkUp, clamp, DT, launch, MAX_CONTROL_HEIGHT, moveBody, strike, TICK_MS, touchBall, wrap } from './body';
+import type { Strike } from './body';
 import { FAKES, KICKS, UPGRADABLE } from './kicks';
 import type { Kick } from './kicks';
 import type { Tuning } from './tuning';
 
-export const DT = 1 / TICK_HZ;
-export const TICK_MS = 1000 / TICK_HZ;
+export { DT, TICK_MS, wrap };
 
 export interface Board { x: number; y: number; angle: number; half: number }
 /** Rebound boards face the middle of the attacking half, so a pass into one comes back for a first touch. */
@@ -36,9 +36,6 @@ interface Pending { t: number; seq: number; actionId: string; power: number; had
 interface Charge { seq: number; actionId: string; since: number }
 
 const START: Vec = { x: 28, y: 0 };
-/** A dribbled ball is hit with backspin, so it checks up for you instead of running away. m/s² */
-const CHECK_UP = 9;
-const MAX_CONTROL_HEIGHT = 1.6;
 
 /** One player, one ball, empty pitch. No clock and no randomness: the same inputs always replay the same way. */
 export class World {
@@ -124,26 +121,12 @@ export class World {
   private movePlayer(move: Vec): void {
     const k = this.tuning;
     const { player: p, active } = this;
-    const want = Math.min(1, Math.hypot(move.x, move.y));
-    const sprint = active.has('sprint');
     const slow = active.has('strafe-dribble') || active.has('shield');
     const burst = this.now < this.burstUntil;
-    const top = active.has('stop-ball') ? 0 : slow ? k.slowSpeed : burst || sprint ? k.sprintSpeed : active.has('controlled-sprint') ? k.controlledSpeed : k.jogSpeed;
-    const was = Math.hypot(p.vel.x, p.vel.y);
-    let dx = move.x * top - p.vel.x;
-    let dy = move.y * top - p.vel.y;
-    const change = Math.hypot(dx, dy);
-    // Grip fades from jog to sprint with real speed, so letting go of R2 before a turn is worth it.
-    const fast = Math.min(1, Math.max(0, (was - k.jogSpeed) / Math.max(0.1, k.sprintSpeed - k.jogSpeed)));
-    const grip = burst ? k.jogTurn * 1.5 : k.jogTurn + (k.sprintTurn - k.jogTurn) * fast;
-    if (change > grip * DT) { dx *= (grip * DT) / change; dy *= (grip * DT) / change; }
-    p.vel.x += dx; p.vel.y += dy;
-    const now = Math.hypot(p.vel.x, p.vel.y);
-    const cap = was + (burst ? 2 : 1) * k.acceleration * DT;
-    if (now > cap) { p.vel.x *= cap / now; p.vel.y *= cap / now; }
-    p.pos.x = clamp(p.pos.x + p.vel.x * DT, PITCH.x + (Math.abs(p.pos.y) < GOAL.half + 0.5 ? -0.3 : 2.5));
-    p.pos.y = clamp(p.pos.y + p.vel.y * DT, PITCH.y + 2.5);
-    if (want > 0.05 && !active.has('strafe-dribble')) p.facing = turn(p.facing, Math.atan2(move.y, move.x), 14 * DT);
+    const top = active.has('stop-ball') ? 0 : slow ? k.slowSpeed : burst || active.has('sprint') ? k.sprintSpeed : active.has('controlled-sprint') ? k.controlledSpeed : k.jogSpeed;
+    moveBody(p, move, { top, burst, strafe: active.has('strafe-dribble') }, k);
+    p.pos.x = clamp(p.pos.x, PITCH.x + (Math.abs(p.pos.y) < GOAL.half + 0.5 ? -0.3 : 2.5));
+    p.pos.y = clamp(p.pos.y, PITCH.y + 2.5);
   }
 
   private inReach(stretch = 1): boolean {
@@ -158,47 +141,19 @@ export class World {
     if (!this.inReach()) {
       const gap = Math.hypot(b.pos.x - p.pos.x, b.pos.y - p.pos.y);
       if (gap > k.sprintTouch + k.reach) this.hasBall = false;
-      const ahead = { x: b.vel.x - p.vel.x, y: b.vel.y - p.vel.y };
-      const pace = Math.hypot(ahead.x, ahead.y);
-      if (this.hasBall && b.z < 0.1 && pace > 0 && ahead.x * (b.pos.x - p.pos.x) + ahead.y * (b.pos.y - p.pos.y) > 0) {
-        const f = Math.min(1, (CHECK_UP * DT) / pace);
-        b.vel.x -= ahead.x * f; b.vel.y -= ahead.y * f;
-      }
+      if (this.hasBall) checkUp(p, b);
       return;
     }
     if (this.now < this.nextTouch) return;
-    const speed = Math.hypot(p.vel.x, p.vel.y);
-    const want = Math.hypot(move.x, move.y);
-    const still = this.active.has('stop-ball') || (want < 0.05 && speed < 0.5);
+    const still = this.active.has('stop-ball') || (Math.hypot(move.x, move.y) < 0.05 && Math.hypot(p.vel.x, p.vel.y) < 0.5);
     const first = !this.hasBall;
-    const rel = { x: b.vel.x - p.vel.x, y: b.vel.y - p.vel.y };
-    const incoming = Math.hypot(rel.x, rel.y);
-
-    // Winding up a kick shortens the touch, so the ball is there when the foot arrives.
-    const settingUp = this.charge !== null || this.pending.find(() => true) !== undefined;
-    const sprinting = !settingUp && this.active.has('sprint') && speed > k.jogSpeed;
-    const fast = !settingUp && this.active.has('controlled-sprint') && speed > k.jogSpeed;
-    const lead = sprinting ? k.sprintTouch : fast ? (k.closeTouch + k.sprintTouch) / 2.4 : k.closeTouch;
-    const dir = want > 0.05 ? Math.atan2(move.y, move.x) : p.facing;
-    const gapTime = sprinting ? 0.42 : fast ? 0.26 : 0.16;
-    const tx = p.pos.x + Math.cos(dir) * lead - b.pos.x;
-    const ty = p.pos.y + Math.sin(dir) * lead - b.pos.y;
-    const carry = still ? 0 : 1;
-    // Just hard enough to run out of steam at the lead distance.
-    const far = Math.hypot(tx, ty);
-    const push = Math.min(1 / gapTime, Math.sqrt(2 * CHECK_UP * far) / (far || 1));
-    b.vel.x = p.vel.x * carry + tx * push;
-    b.vel.y = p.vel.y * carry + ty * push;
-    b.spin = { side: 0, top: 0 };
-    if (first && incoming > 6) {
-      // A hard ball bounces off you unless you slow down and cushion it.
-      const loose = k.firstTouch * (speed > k.jogSpeed + 0.5 ? 2 : 1) * (this.active.has('stop-ball') || this.active.has('shield') ? 0.3 : 1);
-      b.vel.x += rel.x * loose; b.vel.y += rel.y * loose;
-    }
-    if (b.z > 0.2) b.vz = Math.min(b.vz, 0) * 0.2; else { b.z = 0; b.vz = 0; }
-    this.nextTouch = this.now + gapTime * 1000;
+    const { gapMs, hard } = touchBall(p, b, move, {
+      sprint: this.active.has('sprint'), controlled: this.active.has('controlled-sprint'), settingUp: this.charge !== null || this.pending.find(() => true) !== undefined,
+      first, still, cushion: this.active.has('stop-ball') || this.active.has('shield'),
+    }, k);
+    this.nextTouch = this.now + gapMs;
     this.hasBall = true;
-    if (first || !still) this.events.push({ type: 'touch', hard: first && incoming > 6 });
+    if (first || !still) this.events.push({ type: 'touch', hard });
   }
 
   private kick(move: Vec): void {
@@ -209,24 +164,18 @@ export class World {
     const kick = p && KICKS[p.actionId];
     if (!p || !kick) return;
     const k = this.tuning;
-    const speed = lerp(kick.speed, p.power) * (kick.kind === 'shot' ? k.shotSpeed : k.passSpeed);
-    const lift = Math.min(75, lerp(kick.loft, Math.pow(p.power, 1.5)) * (kick.kind === 'shot' ? k.shotLift : 1)) * (Math.PI / 180);
+    const s = strike(kick, p.power, k);
     const aim = Math.hypot(move.x, move.y) > 0.2 ? Math.atan2(move.y, move.x) : this.player.facing;
-    const b = this.ball;
-    const launch = (angle: number): BallState => ({
-      pos: { ...b.pos }, z: b.z, vel: { x: Math.cos(angle) * speed * Math.cos(lift), y: Math.sin(angle) * speed * Math.cos(lift) }, vz: speed * Math.sin(lift),
-      spin: { side: kick.curl * k.curve, top: kick.top },
-    });
-    this.ball = launch(this.assisted(aim, kick, launch));
+    this.ball = launch(this.ball, kick, s, this.assisted(aim, kick, s), k);
     this.player.facing = aim;
     this.noTouchUntil = this.now + 350;
     this.lastKick = p.actionId;
     this.hasBall = false;
-    this.events.push({ type: 'kick', actionId: p.actionId, power: p.power, speed, firstTime: !p.hadBall });
+    this.events.push({ type: 'kick', actionId: p.actionId, power: p.power, speed: s.speed, firstTime: !p.hadBall });
   }
 
   /** Blends the stick direction towards a sensible target: inside the posts for shots, the nearest board for passes. */
-  private assisted(aim: number, kick: Kick, launch: (a: number) => BallState): number {
+  private assisted(aim: number, kick: Kick, s: Strike): number {
     const from = this.ball.pos;
     const share = this.tuning.assist / 100;
     if (kick.kind === 'pass') {
@@ -238,25 +187,7 @@ export class World {
       }
       return aim + off * share;
     }
-    const side = Math.cos(aim) >= 0 ? 1 : -1;
-    const dx = side * PITCH.x - from.x;
-    const inside = GOAL.half - 0.45;
-    const y = Math.max(-inside, Math.min(inside, from.y + Math.tan(aim) * dx));
-    const ideal = Math.atan2(y - from.y, dx);
-    // Someone aiming well away from goal means it.
-    if (Math.abs(dx) < 0.5 || Math.abs(wrap(ideal - aim)) > 0.7) return aim;
-    const angle = aim + wrap(ideal - aim) * share;
-    if (!kick.curl) return angle;
-    // Start a curling shot wide by however much it is going to bend.
-    const targetY = from.y + Math.tan(angle) * dx;
-    let a = angle;
-    for (let i = 0; i < 4; i++) {
-      const b = launch(a);
-      for (let n = 0; n < 360 && Math.abs(b.pos.x) < PITCH.x; n++) moveBall(b, DT, this.tuning);
-      if (Math.abs(b.pos.x) < PITCH.x) return angle;
-      a += wrap(Math.atan2(targetY - from.y, dx) - Math.atan2(b.pos.y - from.y, b.pos.x - from.x));
-    }
-    return Math.abs(wrap(a - angle)) < 0.6 ? a : angle;
+    return aimShot(this.ball, aim, kick, s, (Math.cos(aim) >= 0 ? 1 : -1) * PITCH.x, share, this.tuning);
   }
 
   private stepBall(): void {
@@ -296,8 +227,3 @@ export class World {
     }
   }
 }
-
-function clamp(v: number, limit: number): number { return Math.max(-limit, Math.min(limit, v)); }
-function lerp([a, b]: [number, number], t: number): number { return a + (b - a) * t; }
-export function wrap(a: number): number { return Math.atan2(Math.sin(a), Math.cos(a)); }
-function turn(from: number, to: number, max: number): number { const d = wrap(to - from); return wrap(from + Math.max(-max, Math.min(max, d))); }
