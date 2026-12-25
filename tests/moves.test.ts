@@ -5,7 +5,11 @@ import { MoveReader } from '../src/input/moves';
 import type { Outcome } from '../src/input/moves';
 import { performMove } from '../src/input/script';
 import type { Segment } from '../src/input/script';
-import { buildMoves, reportAll, weights } from '../src/coach/mastery';
+import { buildMoves, buildSkills, reportAll, weights } from '../src/coach/mastery';
+import { pickFinish } from '../src/coach/overload';
+import { CLASSIC } from '../src/config/controls-classic';
+import type { Attempt } from '../src/contracts/attempt';
+import { run, started } from './helpers';
 
 const get = (id: string): Move => { const m = moveById.get(`sk-${id}`); if (!m) throw new Error(id); return m; };
 const C = { x: 0, y: 0 };
@@ -67,5 +71,27 @@ describe('skill moves', () => {
   it('opens the easiest essentials first', () => {
     const w = weights(reportAll(buildMoves(MOVES.filter((m) => m.tier === 'essential'), 700), [], 0), 'attack');
     expect([...w].filter(([, v]) => v > 0).map(([id]) => id)).toEqual(['sk-ball-roll-left', 'sk-ball-roll-right', 'sk-body-feint-left', 'sk-body-feint-right']);
+  });
+});
+
+describe('skill, then finish', () => {
+  const attempts = Array.from({ length: 12 }, (_, i): Attempt => ({ v: 1, id: `a${i}`, sessionId: 's', at: i + 1, drillId: 'combo-forge', area: 'dribbling', requestedActionId: 'sk-ball-roll-left', performedActionId: null, result: 'hit', responseMs: 600, power: null, targetPower: null, targetMs: null, hinted: false, nearMiss: null, inputs: [] }));
+  const moves = reportAll(buildMoves(MOVES, 700), attempts, 20);
+  const attack = reportAll(buildSkills(CLASSIC, 700), attempts, 20);
+  it('pairs a known move with a shot or a pass', () => {
+    const got = [0, 0.99].map((r) => pickFinish(moves, attack, null, () => r)?.map((x) => x.skill.action.id));
+    expect(got).toEqual([['sk-ball-roll-left', 'shot'], ['sk-ball-roll-left', 'ground-pass']]);
+    expect(pickFinish(reportAll(buildMoves(MOVES, 700), [], 0), attack, null, () => 0)).toBeNull();
+  });
+});
+
+describe('two shoulder buttons tapped together', () => {
+  it('is one curved run, not two other things', () => {
+    expect(started(run('attack', [{ ms: 50 }, { ms: 60, down: ['l1', 'r1'] }, { ms: 300 }]))).toEqual(['curved-run']);
+    expect(started(run('attack', [{ ms: 50 }, { ms: 20, down: ['r1'] }, { ms: 60, down: ['l1', 'r1'] }, { ms: 20, down: ['l1'] }, { ms: 300 }]))).toEqual(['curved-run']);
+  });
+  it('leaves single taps and shoulder combos alone', () => {
+    expect(started(run('attack', [{ ms: 50 }, { ms: 80, down: ['l1'] }, { ms: 300 }]))).toEqual(['trigger-run']);
+    expect(started(run('attack', [{ ms: 50 }, { ms: 60, down: ['l1', 'r1'] }, { ms: 60, down: ['l1', 'r1', 'circle'] }, { ms: 300 }]))).toEqual(['power-shot']);
   });
 });

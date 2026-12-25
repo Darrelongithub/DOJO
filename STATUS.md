@@ -12,7 +12,7 @@ Play on the Pitch tab for five minutes. Then answer: is moving fun on its own? D
 ## Pad test
 
 1. Plug in by USB, start DOJO, press a button.
-2. Checklist tab: do everything on the list, switching between Attacking and Defending. Goal: all 62 ticked.
+2. Checklist tab: do everything on the list, switching between Attacking and Defending. Goal: all 65 ticked.
 3. Settings, Measure drift with your hands off the pad. Test rumble.
 4. Pull the cable out mid-press and plug it back in. Nothing should stay stuck.
 5. Note any time DOJO names the wrong action. That matters most.

@@ -15,7 +15,7 @@ export const CLASSIC: ControlPreset = {
   v: 1,
   id: 'fc27-classic',
   name: 'FC 27 Classic',
-  source: 'DOJO.md section 4 (fifplay.com/fc-27-controls)',
+  source: 'fifplay.com/fc-27-controls and the EA FC 27 gameplay pitch notes',
   actions: [
     atk('sprint', 'Sprint', state(['r2'], 'moved')),
     atk('controlled-sprint', 'Controlled sprint', state(['r1'], 'moved', TAP_MAX_MS)),
@@ -26,8 +26,10 @@ export const CLASSIC: ControlPreset = {
     kick('ground-pass', 'Ground pass', press('cross')),
     kick('driven-ground-pass', 'Driven ground pass', press('cross', 'r1')),
     kick('pass-and-go', 'Pass and go', press('cross', 'l1')),
+    kick('pass-and-follow', 'Pass and follow', press('cross', 'l1', 'r1')),
     kick('lob-pass', 'Lob pass / cross', press('square')),
     kick('high-lob', 'High lob / cross', press('square', 'l1')),
+    kick('driven-lob', 'Driven lob / cross', press('square', 'l1', 'r1')),
     kick('ground-cross', 'Ground cross', seq('square', 'square')),
     kick('through-pass', 'Through pass', press('triangle')),
     kick('dinked-through', 'Dinked through pass', seq('triangle', 'triangle')),
@@ -42,6 +44,7 @@ export const CLASSIC: ControlPreset = {
     atk('fake-shot', 'Fake shot', seq('circle', 'cross', true)),
     atk('fake-pass', 'Fake pass', seq('square', 'cross', true)),
     atk('trigger-run', 'Trigger run', { type: 'tap', button: 'l1' }),
+    atk('curved-run', 'Curved run', { type: 'tap', button: 'l1', and: 'r1' }),
     atk('call-support', 'Call for support', { type: 'tap', button: 'r1' }),
 
     dfn('switch-player', 'Switch player', press('l1')),

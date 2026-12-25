@@ -4,6 +4,7 @@ import { BUTTONS } from '../src/contracts/input';
 import type { Button } from '../src/contracts/input';
 import { InputEngine } from '../src/input/engine';
 import { frameAt, perform } from '../src/input/script';
+import type { Segment } from '../src/input/script';
 import { of, run, started } from './helpers';
 
 const right = { x: 1, y: 0 };
@@ -30,7 +31,9 @@ describe('modifiers', () => {
     expect(started(run('attack', [{ ms: 20 }, { ms: 40, down: ['l1'], left: right }, { ms: 400, down: ['l1', 'circle'], left: right }, { ms: 20 }]))).toEqual(['chip-shot']);
   });
   it('uses the newest modifier when L1 + R1 has no action of its own', () => {
-    expect(started(run('attack', [{ ms: 20 }, { ms: 40, down: ['l1'] }, { ms: 40, down: ['l1', 'r1'] }, { ms: 40, down: ['l1', 'r1', 'cross'] }, { ms: 20 }]))).toEqual(['driven-ground-pass']);
+    const keys: Segment[] = [{ ms: 20 }, { ms: 40, down: ['l1'] }, { ms: 40, down: ['l1', 'r1'] }, { ms: 40, down: ['l1', 'r1', 'cross'] }, { ms: 20 }];
+    expect(started(run('attack', keys, 4, { ...CLASSIC, actions: CLASSIC.actions.filter((a) => a.id !== 'pass-and-follow') }))).toEqual(['driven-ground-pass']);
+    expect(started(run('attack', keys))).toEqual(['pass-and-follow']);
   });
 });
 

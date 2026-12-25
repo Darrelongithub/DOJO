@@ -76,8 +76,8 @@ button.primary:focus { outline-color: var(--chalk); }
 .groups { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 20px 48px; align-items: start; }
 .groups > div { display: grid; gap: 10px; }
 .groups ul { margin-top: 4px; columns: 2; column-gap: 32px; }
-.groups li { display: flex; align-items: center; gap: 10px; border-bottom: 1px solid var(--turf-2); min-height: 35px; break-inside: avoid; line-height: 1.1; }
-.groups .prompt { margin-left: auto; font-size: 16px; justify-content: flex-end; }
+.groups li { display: flex; align-items: center; gap: 10px; border-bottom: 1px solid var(--turf-2); min-height: 32px; break-inside: avoid; line-height: 1.1; }
+.groups .prompt { margin-left: auto; font-size: 15px; justify-content: flex-end; }
 .tick { flex: none; width: 18px; height: 18px; border: 2px solid #5f7f6d; border-radius: 4px; }
 .done .tick { background: var(--volt); border-color: var(--volt); clip-path: polygon(0 50%, 18% 34%, 40% 58%, 84% 8%, 100% 24%, 40% 96%); }
 .done { color: var(--volt); }

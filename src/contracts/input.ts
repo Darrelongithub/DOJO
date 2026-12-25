@@ -31,7 +31,7 @@ export const bindingSchema = z.discriminatedUnion('type', [
   /** Two presses in order, no modifiers. */
   z.object({ type: z.literal('sequence'), first: buttonSchema, then: buttonSchema, needsDirection: z.boolean() }),
   /** Press and quickly let go of a modifier without using it. */
-  z.object({ type: z.literal('tap'), button: modSchema }),
+  z.object({ type: z.literal('tap'), button: modSchema, /** Both at once. */ and: modSchema.optional() }),
   /** True for as long as the buttons are held and the left stick condition is met. */
   z.object({
     type: z.literal('state'), hold: z.array(buttonSchema).min(1).max(3),

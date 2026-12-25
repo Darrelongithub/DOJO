@@ -29,7 +29,7 @@ export function prompt(b: Binding): HTMLElement {
     switch (b.type) {
       case 'press': return plus([...b.mods, b.button]);
       case 'sequence': return [glyph(b.first), note('then'), glyph(b.then), ...(b.needsDirection ? [note('+ direction')] : [])];
-      case 'tap': return [note('tap'), glyph(b.button)];
+      case 'tap': return [note('tap'), ...plus(b.and ? [b.button, b.and] : [b.button])];
       case 'state': return [note('hold'), ...plus(b.hold), ...(b.stick === 'moved' ? [note('+ left stick')] : b.stick === 'neutral' ? [note('stick centred')] : [])];
       case 'rightStick': return [note('right stick')];
     }

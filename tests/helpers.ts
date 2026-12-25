@@ -4,8 +4,8 @@ import { InputEngine } from '../src/input/engine';
 import { frameAt } from '../src/input/script';
 import type { Segment } from '../src/input/script';
 
-export function run(context: Context, segments: Segment[], stepMs = 4): InputEvent[] {
-  const engine = new InputEngine({ preset: CLASSIC, context, deadzone: 0.12 });
+export function run(context: Context, segments: Segment[], stepMs = 4, preset = CLASSIC): InputEvent[] {
+  const engine = new InputEngine({ preset, context, deadzone: 0.12 });
   const out = [...engine.step(frameAt(0, undefined))];
   let t = 0;
   let end = 0;

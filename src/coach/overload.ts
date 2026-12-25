@@ -4,6 +4,7 @@ import { isCorrect, isReady } from './mastery';
 import type { Note, Report } from './mastery';
 
 export const CHAIN = 'chain';
+export const FINISH = 'skill-finish';
 export const PRESSURE = 'pressure';
 export const LIVES = 3;
 /** Fewer than this and chains or pressure would just be the same two moves. */
@@ -12,7 +13,7 @@ export const MIN_READY = 3;
 /** Runs of moves that belong together in a match. Used when you know every part. */
 const PATTERNS: readonly string[][] = [
   ['ground-pass', 'through-pass'], ['pass-and-go', 'through-pass', 'shot'], ['sprint', 'shot'], ['ground-pass', 'sprint', 'finesse-shot'], ['shield', 'ground-pass'],
-  ['through-pass', 'sprint', 'shot'], ['trigger-run', 'through-pass', 'low-driven-shot'], ['fake-shot', 'finesse-shot'], ['stop-ball', 'driven-ground-pass'], ['call-support', 'ground-pass', 'lob-pass'],
+  ['through-pass', 'sprint', 'shot'], ['curved-run', 'through-pass'], ['pass-and-follow', 'through-pass', 'shot'], ['trigger-run', 'through-pass', 'low-driven-shot'], ['fake-shot', 'finesse-shot'], ['stop-ball', 'driven-ground-pass'], ['call-support', 'ground-pass', 'lob-pass'],
   ['switch-player', 'jockey'], ['jockey', 'standing-tackle'], ['switch-player', 'jockey', 'standing-tackle'], ['sprint-jockey', 'jockey', 'standing-tackle'], ['manual-switch', 'contain'], ['switch-player', 'slide-tackle'],
 ];
 
@@ -37,12 +38,12 @@ function fits(before: readonly ActionDef[], next: ActionDef, all: readonly Actio
 
 export interface ChainLevel { level: number; length: number; stretch: number }
 /** Chains get longer and faster: seven of eight inside the time moves up, three or fewer moves down. */
-export function chainLevel(attempts: readonly Attempt[]): ChainLevel {
+export function chainLevel(attempts: readonly Attempt[], drill = CHAIN): ChainLevel {
   const levels: [number, number][] = [[2, 1.6], [2, 1.35], [2, 1.15], [3, 1.4], [3, 1.2], [3, 1], [4, 1.15], [4, 1], [4, 0.85]];
   let level = 0;
   let run: boolean[] = [];
   for (const a of attempts) {
-    if (a.drillId !== CHAIN || a.result === 'cancelled') continue;
+    if (a.drillId !== drill || a.result === 'cancelled') continue;
     run.push(a.result === 'hit');
     if (run.length < 8) continue;
     const good = run.slice(-8).filter(Boolean).length;
@@ -73,6 +74,15 @@ export function pickChain(reports: Map<string, Report>, context: Context, length
     if (out.length === length && out.map((r) => r.skill.action.id).join('>') !== last) return out;
   }
   return null;
+}
+
+/** What to do with the half yard a skill buys you. Shooting and passing are always on offer; the rest once you know them. */
+const EXITS = ['shot', 'ground-pass', 'finesse-shot', 'low-driven-shot', 'through-pass', 'sprint'];
+export function pickFinish(moves: Map<string, Report>, attack: Map<string, Report>, last: string | null, random: () => number): Report[] | null {
+  const ready = [...moves.values()].filter(isReady);
+  const exits = EXITS.flatMap((id, i) => { const r = attack.get(id); return r && (i < 2 || isReady(r)) ? [r] : []; });
+  const pairs = ready.flatMap((m) => exits.map((e) => [m, e])).filter((p) => p.map((r) => r.skill.action.id).join('>') !== last);
+  return pairs[Math.floor(random() * pairs.length)] ?? null;
 }
 
 /** Later moves can be planned while the first is happening, so they get less time each. */

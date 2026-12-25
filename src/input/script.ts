@@ -22,7 +22,7 @@ export function perform(b: Binding): Segment[] {
       const left = b.needsDirection ? RIGHT : CENTRE;
       return [rest, { ms: 100, down: [b.first], left }, { ms: 80, left }, { ms: 100, down: [b.then], left }, rest];
     }
-    case 'tap': return [rest, { ms: 80, down: [b.button] }, rest];
+    case 'tap': return [rest, { ms: 80, down: b.and ? [b.button, b.and] : [b.button] }, rest];
     case 'state': return [rest, { ms: b.minHoldMs + 200, down: b.hold, left: b.stick === 'moved' ? RIGHT : CENTRE }, rest];
     case 'rightStick': return [rest, { ms: 80, right: RIGHT }, rest];
   }

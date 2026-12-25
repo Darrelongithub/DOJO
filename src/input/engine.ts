@@ -36,6 +36,8 @@ export class InputEngine {
   private stateSince = new Map<string, number>();
   private gestures = new GestureReader();
   private seq = 0;
+  /** L1 and R1 were down together: neither is a tap of its own any more. */
+  private pair: 'down' | 'fired' | null = null;
   private primed = false;
   private actions: ActionDef[] = [];
 
@@ -129,6 +131,8 @@ export class InputEngine {
     const mods = this.modsHeld().filter((m) => m !== button);
     if (FACE.includes(button)) for (const m of mods) { const h = this.held.get(m); if (h) h.used = true; }
 
+    if (isMod(button)) this.pair = mods.length ? 'down' : null;
+
     const { sequence, miss } = this.matchSequence(t, button, mods);
     const action = sequence ?? this.matchPress(button, mods);
     const supersedes = sequence ? (this.last?.seq ?? undefined) : undefined;
@@ -152,7 +156,11 @@ export class InputEngine {
     if (isMod(button)) {
       this.modReleased.set(button, t);
       if (!h.used && holdMs < TAP_MAX_MS) {
-        const tap = this.actions.find((a) => a.binding.type === 'tap' && a.binding.button === button);
+        const both = this.pair ? this.actions.find((a) => a.binding.type === 'tap' && a.binding.and !== undefined) : undefined;
+        const alone = both ? undefined : this.actions.find((a) => a.binding.type === 'tap' && a.binding.button === button && a.binding.and === undefined);
+        // The first finger up fires the pair; the second must not count as a tap of its own.
+        const tap = both && this.pair === 'down' ? both : alone;
+        if (both) this.pair = 'fired';
         if (tap) events.push(this.end(t, this.start(t, tap, events), false));
       }
     }

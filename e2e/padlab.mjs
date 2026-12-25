@@ -192,7 +192,7 @@ const bot = (page, set) => async (b) => {
   if (b.type === 'press') { if (b.mods.length) { await set(b.mods); await page.waitForTimeout(40); } await set([...b.mods, b.button]); await page.waitForTimeout(50); }
   if (b.type === 'sequence') { const l = b.needsDirection ? go : undefined; await set([b.first], l); await page.waitForTimeout(40); await set([], l); await page.waitForTimeout(40); await set([b.then], l); await page.waitForTimeout(40); }
   if (b.type === 'state') { await set(b.hold, b.stick === 'moved' ? go : undefined); await page.waitForTimeout(b.minHoldMs + 80); }
-  if (b.type === 'tap') { await set([b.button]); await page.waitForTimeout(60); }
+  if (b.type === 'tap') { await set(b.and ? [b.button, b.and] : [b.button]); await page.waitForTimeout(60); }
   if (b.type === 'rightStick') { await set([], [0, 0, 1, 0]); await page.waitForTimeout(60); }
   await set();
 };
@@ -284,18 +284,18 @@ const training = async () => {
 };
 
 const skills = async () => {
-  const { page, connect, see, shot } = await open();
+  const { page, set, connect, see, shot } = await open();
   await connect(true); await page.locator('.gate').waitFor({ state: 'hidden' });
-  // Already good at one ball roll, so those come running in any direction
-  const attempts = Array.from({ length: 12 }, (_, i) => ({ v: 1, id: `d${i}`, sessionId: 'old', at: Date.now() - 1e6 + i, drillId: 'combo-forge', area: 'dribbling', requestedActionId: 'sk-ball-roll-left', performedActionId: 'sk-ball-roll-left',
-    result: 'hit', responseMs: 1500, power: null, targetPower: null, hinted: false, nearMiss: null, inputs: [] }));
+  // Already good at two moves, so those come running in any direction
+  const attempts = ['sk-ball-roll-left', 'sk-body-feint-left'].flatMap((id, k) => Array.from({ length: 12 }, (_, i) => ({ v: 1, id: `d${k}${i}`, sessionId: 'old', at: Date.now() - 1e6 + i, drillId: 'combo-forge', area: 'dribbling', requestedActionId: id, performedActionId: id,
+    result: 'hit', responseMs: 1500, power: null, targetPower: null, hinted: false, nearMiss: null, inputs: [] })));
   await page.locator('[data-tab=settings]').click();
   await page.setInputFiles('[aria-label="Backup file"]', { name: 'b.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({ dojo: 1, attempts })) });
-  await see('12 new reps');
+  await see('24 new reps');
   await page.locator('[data-tab=train]').click(); await page.getByRole('button', { name: 'Skills', exact: true }).click();
   await see('Essentials: 0 of 12 solid'); await see('Spicy: 0 of 10 solid'); await shot('23-skills');
   const doMove = async (wrong = false) => {
-    const name = await page.locator('.ask').textContent();
+    const name = await page.locator('.ask').evaluate((el) => (el.querySelector('span') ?? el).textContent);
     const way = /up|right|left/.exec(await page.locator('.facing').textContent())[0];
     const m = MOVES.find((x) => x.name === name);
     // The page plays the whole gesture itself: driving 12 ms steps from out here would be too jerky
@@ -307,7 +307,7 @@ const skills = async () => {
         pad.axes = [s?.left?.x ?? 0, s?.left?.y ?? 0, s?.right?.x ?? 0, s?.right?.y ?? 0];
         if (!s) { window.clearInterval(timer); done(); }
       }, 2);
-    }), { NAMES, segments: wrong ? performMove({ mods: [], code: 'D,D,D' }) : performMove(m, way) });
+    }), { NAMES, segments: wrong ? performMove({ mods: [], code: 'D,D,D' }, way) : performMove(m, way) });
   };
   await page.getByRole('button', { name: 'Essentials', exact: true }).click();
   for (let i = 0; i < 20; i++) {
@@ -323,6 +323,14 @@ const skills = async () => {
   await page.getByRole('button', { name: 'Back' }).click(); await page.getByRole('button', { name: 'Feeling spicy' }).click();
   await page.getByText('1 of 20', { exact: true }).waitFor({ timeout: 6000 }); await page.waitForTimeout(60); await shot('26-spicy');
   await doMove(); await page.locator('[data-result=good], [data-result=slow]').waitFor();
+  await page.getByRole('button', { name: 'Stop' }).click(); await page.getByRole('button', { name: /^Skill, then finish/ }).click();
+  for (let i = 0; i < 3; i++) {
+    await page.getByText(`${i + 1} of 12`, { exact: true }).waitFor({ timeout: 6000 }); await page.waitForTimeout(60);
+    const then = await page.locator('.ask span').last().textContent();
+    if (i === 0) await shot('27-finish');
+    await doMove(); await bot(page, set)(CLASSIC.actions.find((x) => x.name === then && x.context === 'attack').binding);
+    await page.locator('[data-result=good], [data-result=slow]').waitFor();
+  }
   await page.close();
 };
 
@@ -330,7 +338,7 @@ const DPAD = ['D-pad up', 'D-pad down', 'D-pad left', 'D-pad right'];
 const REST = ['L2 half, then full', 'R2 half, then full', 'Left stick, all 8 directions'];
 await Promise.all([
   normalPad(), unknownPad(), keyboard(), pitch(), training(), overload(), skills(),
-  fakeTour('attack', 27_000, ['Share', 'Options', 'L3', 'R3', ...DPAD, ...REST]),
+  fakeTour('attack', 29_000, ['Share', 'Options', 'L3', 'R3', ...DPAD, ...REST]),
   fakeTour('defend', 13_000, ['Share', 'Options', 'L3', ...DPAD, ...REST, 'Double tap any button']),
 ]);
 assert.deepEqual(errors, []);
