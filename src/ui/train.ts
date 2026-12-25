@@ -1,25 +1,31 @@
 import type { Attempt } from '../contracts/attempt';
 import { BUTTONS } from '../contracts/input';
-import type { ActionDef, Context, InputEvent } from '../contracts/input';
+import type { ActionDef, Button, Context, InputEvent } from '../contracts/input';
 import { CALM, Forge } from '../coach/forge';
 import type { Question } from '../coach/forge';
 import { CHAIN, chainLevel, chainTarget, FINISH, pickFinish, LIVES, MIN_READY, pickChain, PRESSURE, pressureBest, pressureLimit, pressureNote } from '../coach/overload';
-import { buildMoves, buildSkills, hintDelay, isCorrect, isReady, notes, pickSkill, reportAll, weights } from '../coach/mastery';
+import { buildLibrary, buildMoves, buildSkills, hintDelay, isCorrect, isReady, notes, pickSkill, reportAll, weights } from '../coach/mastery';
 import type { Report } from '../coach/mastery';
 import { powerBias, PowerLab, powerLevel } from '../coach/power';
+import { LIBRARY, libraryById, STILL, twins } from '../config/library';
+import type { LibraryMove } from '../config/library';
 import { MOVES, moveById } from '../config/moves';
-import type { Facing, MoveMod, Tier } from '../config/moves';
-import { MoveReader } from '../input/moves';
+import type { Facing, Tier } from '../config/moves';
+import { LibraryReader } from '../input/library';
 import { cleanTuning } from '../sim/tuning';
 import { h } from './dom';
 import { movePrompt, prompt } from './glyphs';
 import { endButtons } from './flow';
 import type { PlayHost } from './flow';
 
-type Mode = 'home' | 'forge' | 'power';
-type Drill = 'combos' | 'chains' | 'pressure' | 'finish' | Tier;
+type Mode = 'home' | 'library' | 'forge' | 'power';
+type Drill = 'combos' | 'chains' | 'pressure' | 'finish' | 'library' | Tier;
 type Side = Context | 'moves';
 const SIDES: Record<Side, string> = { attack: 'Attacking', defend: 'Defending', moves: 'Skills' };
+type Shelf = 'new' | LibraryMove['stars'];
+const SHELVES: readonly [Shelf, string][] = [[1, '1★'], [2, '2★'], [3, '3★'], [4, '4★'], [5, '5★'], [0, 'Juggling'], ['new', 'New']];
+const onShelf = (m: LibraryMove, s: Shelf): boolean => (s === 'new' ? m.since !== null : m.stars === s);
+const starText = (m: LibraryMove): string => (m.stars ? `${m.stars}★` : 'juggling');
 const FACING: Record<Facing, string> = { up: 'You are running up the screen', right: 'You are running right', left: 'You are running left' };
 const WHY = {
   'late-modifier': (ms: number) => `The modifier came ${ms} ms late. Hold it first.`,
@@ -34,10 +40,13 @@ const wallClock = (): number => Date.now();
 export class TrainScreen {
   private mode: Mode = 'home';
   private chosen: Side | null = null;
-  private readonly reader = new MoveReader();
+  private readonly reader = new LibraryReader();
   private reading: Question | null = null;
   private tip = '';
   private drill: Drill = 'combos';
+  /** What the library is showing, and which of its moves are being drilled. */
+  private shelf: Shelf = 2;
+  private picks: string[] = [];
   /** Targets when the set began, to show what moved. */
   private before = new Map<string, number>();
   private main: HTMLElement | null = null;
@@ -61,10 +70,10 @@ export class TrainScreen {
 
   mount(main: HTMLElement): void {
     this.main = main; this.drawn = '';
-    ({ home: () => { this.home(main); }, forge: () => { this.forgeView(main); }, power: () => { this.powerView(main); } })[this.mode]();
+    ({ home: () => { this.home(main); }, library: () => { this.library(main); }, forge: () => { this.forgeView(main); }, power: () => { this.powerView(main); } })[this.mode]();
   }
 
-  get playing(): boolean { return this.mode !== 'home'; }
+  get playing(): boolean { return this.mode === 'forge' || this.mode === 'power'; }
   /** Straight into one drill, from a training plan. */
   begin(main: HTMLElement, side: Side, drill: Drill): void { this.main = main; this.chosen = side; this.go('forge', drill); }
 
@@ -83,11 +92,11 @@ export class TrainScreen {
   onSample(t: number): void {
     const s = this.forge.state;
     if (this.mode !== 'forge' || this.side !== 'moves' || s.kind !== 'ask' || s.shownAt === null || s.step > 0) return;
-    const move = moveById.get(s.q.steps[0]?.action.id ?? '');
+    const move = libraryById.get(s.q.steps[0]?.action.id ?? '');
     if (!move) return;
     if (this.reading !== s.q) { this.reading = s.q; this.tip = ''; this.reader.begin(move, s.q.facing ?? 'up'); }
     const { engine } = this.host.session;
-    const held = new Set<MoveMod>((['l1', 'r1', 'l2'] as const).filter((b) => (engine.values[BUTTONS.indexOf(b)] ?? 0) >= 0.25));
+    const held = new Set<Button>(BUTTONS.filter((_, i) => (engine.values[i] ?? 0) >= 0.25));
     const out = this.reader.step(t, engine.left, engine.right, held);
     if (!out) return;
     if (!out.ok) this.tip = out.tip;
@@ -113,9 +122,13 @@ export class TrainScreen {
     return reportAll(buildMoves(MOVES.filter((m) => !tier || m.tier === tier), this.host.store.value.targetMs), this.host.attempts.list, Date.now());
   }
 
+  private libraryReports(ids?: readonly string[]): Map<string, Report> {
+    return reportAll(buildLibrary(LIBRARY.filter((m) => !ids || ids.includes(m.id)), this.host.store.value.targetMs), this.host.attempts.list, Date.now());
+  }
+
   private question(last: string | null): Question | null {
     const moves = this.side === 'moves';
-    const reports = moves ? this.moveReports(this.drill === 'spicy' || this.drill === 'essential' ? this.drill : undefined) : this.reports();
+    const reports = this.drill === 'library' ? this.libraryReports(this.picks) : moves ? this.moveReports(this.drill === 'spicy' || this.drill === 'essential' ? this.drill : undefined) : this.reports();
     const context: Context = this.side === 'defend' ? 'defend' : 'attack';
     if (this.drill === 'chains') {
       const level = chainLevel(this.host.attempts.list);
@@ -149,17 +162,19 @@ export class TrainScreen {
     this.mode = mode;
     const t = performance.now();
     if (mode === 'forge') {
-      this.before = new Map([...(this.side === 'moves' ? this.moveReports() : this.reports())].map(([key, r]) => [key, r.paceMs]));
+      this.before = new Map([...(drill === 'library' ? this.libraryReports(this.picks) : this.side === 'moves' ? this.moveReports() : this.reports())].map(([key, r]) => [key, r.paceMs]));
       const area = this.side === 'moves' ? { area: 'dribbling' as const } : {};
       this.forge.start(t, this.side === 'moves' ? (drill === 'finish' ? this.host.store.preset.actions.filter((a) => a.context === 'attack') : []) : this.actions(), drill === 'pressure' ? { drill: PRESSURE, total: Infinity, lives: LIVES, neutralMs: 60, goodMs: 180, badMs: 1100, ...area }
         : drill === 'finish' ? { ...CALM, drill: FINISH, total: 12, goodMs: 800, ...area }
-        : drill === 'chains' ? { ...CALM, drill: CHAIN, total: 12, goodMs: 800 } : { ...CALM, ...area });
+        : drill === 'chains' ? { ...CALM, drill: CHAIN, total: 12, goodMs: 800 } : { ...CALM, ...area, ...(drill === 'library' && this.picks.length === 1 ? { total: 10 } : {}) });
     } else this.power.start(t, this.host.store.preset.actions.filter((a) => a.context === 'attack'), cleanTuning(this.host.store.value.tuning).fullPowerMs);
     this.mount(this.main);
   }
   private quit(): void {
+    const back = this.mode === 'forge' && this.drill === 'library';
     this.leave();
     if (this.host.flow) { this.host.flow.stop(); return; }
+    if (back) this.mode = 'library';
     if (this.main) this.mount(this.main); this.host.redrawn();
   }
 
@@ -207,6 +222,7 @@ export class TrainScreen {
           ...(side === 'moves' ? [
             h('button', { class: 'primary', click: () => { this.go('forge', 'essential'); } }, 'Essentials'),
             h('button', { class: 'second', click: () => { this.go('forge', 'spicy'); } }, 'Feeling spicy'),
+            h('button', { class: 'second', click: () => { this.mode = 'library'; this.mount(main); this.host.redrawn(); } }, `All ${LIBRARY.length} moves`),
             h('button', { class: 'second', disabled: ready < 2, click: () => { this.go('forge', 'finish'); } }, `Skill, then finish, level ${chainLevel(this.host.attempts.list, FINISH).level}`),
           ] : [
             h('button', { class: 'primary', click: () => { this.go('forge'); } }, 'Combos'),
@@ -218,8 +234,44 @@ export class TrainScreen {
       side === 'moves'
         ? h('div', { class: 'maps even' }, map('Essentials', [...moves.values()].filter((r) => moveById.get(r.skill.action.id)?.tier === 'essential')), map('Spicy', [...moves.values()].filter((r) => moveById.get(r.skill.action.id)?.tier === 'spicy')))
         : h('div', { class: 'maps' }, map('Attacking', [...reports.values()].filter((r) => r.skill.action.context === 'attack')), map('Defending', [...reports.values()].filter((r) => r.skill.action.context === 'defend'))),
-      side === 'moves' ? h('p', { class: 'dim' }, 'Moves are community-verified: four FC 27 guides compared, because EA has not published a list. Confirm any of them in the skill moves list inside FC 27. Stars are what your player needs. Learn a move running up the screen first; then it comes running left and right, where the stick turns with you.') : null,
+      side === 'moves' ? h('p', { class: 'dim' }, 'Community-verified: read from launch photos of FC 27’s own skill moves list and compared with four guides. Confirm any move in that list in the game. Stars are what your player needs. Learn a move running up the screen first; then it comes running left and right, where the stick turns with you.') : null,
       h('p', { class: 'dim' }, 'Solid means 18 of your last 20 right, without a hint, under the target time. Automatic means it still held up days later. Aim is your own target: beat it and it drops.')));
+  }
+
+  // ---------- every move ----------
+  private library(main: HTMLElement): void {
+    this.paint = null;
+    const reports = this.libraryReports();
+    const show = LIBRARY.filter((m) => onShelf(m, this.shelf));
+    const drill = (ids: string[]): void => { this.picks = ids; this.go('forge', 'library'); };
+    const tag = (text: string, kind = ''): HTMLElement => h('span', { class: `tag ${kind}` }, text);
+    const row = (m: LibraryMove): HTMLElement => {
+      const r = reports.get(m.id);
+      const same = twins(m);
+      const tier = moveById.get(m.id)?.tier;
+      const done = r?.tries ? `${Math.round((r.accuracy ?? 0) * 100)}% of ${Math.min(20, r.tries)}${r.state === 'learning' ? '' : `, ${r.state}`}` : '';
+      const small = [m.when, m.doubt ? `Unconfirmed. ${m.doubt}` : '', m.differs ? `${m.differs} DOJO follows the game’s list.` : '', same.length ? `Same input as ${same.map((x) => `${x.name} (${starText(x)})`).join(', ')}.` : ''].filter(Boolean).join(' ');
+      return h('li', { class: 'entry' },
+        h('div', { class: 'title' }, h('b', {}, m.name), this.shelf === 'new' ? h('span', { class: 'stars' }, starText(m)) : null,
+          m.since === 27 ? tag('New in 27', 'fresh') : m.since === 'late' ? tag('After FC 26 launch') : null, m.doubt ? tag('Unconfirmed', 'doubt') : null,
+          tier ? tag(tier === 'essential' ? 'Essential' : 'Spicy') : null, done ? h('span', { class: 'dim num' }, done) : null),
+        movePrompt(m, 'up'),
+        small ? h('p', { class: 'dim' }, small) : null,
+        h('button', { 'aria-label': `Drill ${m.name}`, click: () => { drill([m.id]); } }, 'Drill'));
+    };
+    const pick = ([id, name]: readonly [Shelf, string]): HTMLElement => h('button', { 'aria-pressed': id === this.shelf ? 'true' : 'false', click: () => {
+      this.shelf = id; this.library(main); this.host.redrawn();
+      main.querySelector<HTMLElement>('.shelves [aria-pressed=true]')?.focus();
+    } }, name);
+    main.replaceChildren(h('div', { class: 'library' },
+      h('div', { class: 'shelves' },
+        h('button', { click: () => { this.mode = 'home'; this.mount(main); this.host.redrawn(); } }, 'Back'),
+        h('div', { class: 'switch', role: 'group', 'aria-label': 'Which moves' }, ...SHELVES.map(pick)),
+        h('button', { class: 'primary', click: () => { drill(show.map((m) => m.id)); } }, `Drill all ${show.length}`)),
+      h('p', { class: 'dim' }, this.shelf === 'new'
+        ? 'Every source agrees on four new moves in FC 27. The rest were not on FC 26’s launch list; guides disagree on whether FC 27 or an update to FC 26 brought them.'
+        : this.shelf === 0 ? 'Tricks for a ball already in the air. Start with Ball juggle, standing still.' : `For players with ${this.shelf} or more skill stars. Community-verified: confirm a move in FC 27’s own skill moves list.`),
+      h('ul', { class: 'entries' }, ...show.map(row))));
   }
 
   private summary(title: string, done: Attempt[], lines: string[], again: () => void): HTMLElement {
@@ -258,11 +310,11 @@ export class TrainScreen {
         ask.replaceChildren(...s.q.steps.flatMap((x, i) => [...(i ? [h('span', { class: 'then' }, 'then')] : []), h('span', { class: i < step ? 'did' : '' }, x.action.name)]));
         // Under pressure the answer only appears after a mistake, or it would flash past.
         const show = hint && !(pressure && s.kind === 'verdict' && isCorrect(s.attempt));
-        const move = moveById.get(s.q.steps[0]?.action.id ?? '');
+        const move = libraryById.get(s.q.steps[0]?.action.id ?? '');
         const way = s.q.facing ?? 'up';
         how.replaceChildren(...(!show ? [] : move ? [movePrompt(move, way), ...s.q.steps.slice(1).map((x) => prompt(x.action.binding))] : s.q.steps.map((x) => prompt(x.action.binding))));
         when.textContent = show && move ? move.when : '';
-        facing.replaceChildren(h('span', { class: `runner ${way}`, 'aria-hidden': 'true' }, '↑'), ` ${FACING[way]}`);
+        facing.replaceChildren(h('span', { class: `runner ${way}`, 'aria-hidden': 'true' }, '↑'), ` ${move && (move.stars === 0 || move.when === STILL) ? FACING[way].replace('running', 'facing') : FACING[way]}`);
         count.textContent = pressure ? `${f.survived} survived. ${lives}` : `${Math.min(f.opts.total, f.done.length + (s.kind === 'ask' ? 1 : 0))} of ${f.opts.total}`;
       }
       stage.dataset['result'] = s.kind === 'verdict' ? ({ hit: 'good', slow: 'slow', wrong: 'bad', missed: 'bad', cancelled: '' })[s.attempt.result] : '';
@@ -285,7 +337,7 @@ export class TrainScreen {
     const lines = [`${inside} inside the target time.`, names.length ? `Missed: ${names.join(', ')}.` : 'No mistakes.'];
     if (this.drill === 'finish') lines.push(`Skill, then finish is at level ${chainLevel(this.host.attempts.list, FINISH).level}.`);
     else if (this.drill !== 'chains') {
-      const moved = [...(this.side === 'moves' ? this.moveReports() : this.reports())].flatMap(([key, r]) => {
+      const moved = [...(this.drill === 'library' ? this.libraryReports(this.picks) : this.side === 'moves' ? this.moveReports() : this.reports())].flatMap(([key, r]) => {
         const was = this.before.get(key);
         // The first ten tries only find your level, so that is not progress to announce.
         return was !== undefined && was !== r.paceMs && r.tries >= 20 ? [`${this.host.nameOf(key)} ${was} to ${r.paceMs} ms`] : [];

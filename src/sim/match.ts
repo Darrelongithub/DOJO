@@ -774,7 +774,8 @@ export class Match {
 function still(p: Vec): BallState { return { pos: { ...p }, z: 0, vel: { x: 0, y: 0 }, vz: 0, spin: { side: 0, top: 0 } }; }
 function exitOf(id: string): 'left' | 'right' | 'back' | 'on' {
   if (id === 'sk-drag-back') return 'back';
-  if (id.endsWith('-left') || id === 'sk-elastico') return 'left';
+  if (id === 'sk-cut-left') return 'right';
+  if (id === 'sk-cut-right' || id.endsWith('-left') || id === 'sk-elastico') return 'left';
   if (id.endsWith('-right') || id === 'sk-reverse-elastico') return 'right';
   return 'on';
 }

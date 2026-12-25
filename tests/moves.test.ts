@@ -45,12 +45,12 @@ describe('skill moves', () => {
     for (const m of MOVES) expect(read(m, performMove(m).map((s) => ({ ...s, left: s.left ?? { x: 0, y: -1 } }))), m.id).toMatchObject({ ok: true });
   });
   it('is not fooled by sloppy angles', () => {
-    expect(read(get('body-feint-right'), [{ ms: 60, right: { x: 0.8, y: 0.45 } }, { ms: 60 }])).toMatchObject({ ok: true });
+    expect(read(get('body-feint-left'), [{ ms: 60, right: { x: 0.8, y: 0.45 } }, { ms: 60 }])).toMatchObject({ ok: true });
     expect(read(get('heel-flick'), [{ ms: 40, right: { x: 0.3, y: -0.9 } }, { ms: 20 }, { ms: 40, right: { x: -0.3, y: 0.9 } }, { ms: 60 }])).toMatchObject({ ok: true });
   });
   it('names the move you did instead', () => {
-    expect(fail('ball-roll-left', doing('L'))).toMatchObject({ performed: 'sk-body-feint-left', tip: 'Too short. Keep the stick there until the ball rolls.' });
-    expect(fail('body-feint-left', doing('L_'))).toMatchObject({ performed: 'sk-ball-roll-left', tip: 'You held it too long. Flick and let go.' });
+    expect(fail('ball-roll-left', doing('L'))).toMatchObject({ performed: 'sk-body-feint-right', tip: 'Too short. Keep the stick there until the ball rolls.' });
+    expect(fail('body-feint-right', doing('L_'))).toMatchObject({ performed: 'sk-ball-roll-left', tip: 'You held it too long. Flick and let go.' });
     expect(fail('stop-turn-left', doing('UL'))).toMatchObject({ performed: 'sk-stepover-left', tip: 'That was one sweep. Let the stick come back to the middle between flicks.' });
     expect(fail('stepover-left', doing('U,L'))).toMatchObject({ performed: 'sk-stop-turn-left', tip: 'You let go halfway. Sweep round the edge in one go.' });
   });
@@ -60,12 +60,17 @@ describe('skill moves', () => {
     expect(fail('lane-change-left', doing('L_')).tip).toBe('Hold L1 before you move the stick.');
     expect(fail('ball-roll-left', doing('L_', 'l1'))).toMatchObject({ performed: 'sk-lane-change-left', tip: 'Let go of L1.' });
     expect(fail('heel-flick', doing('U')).tip).toBe('You stopped halfway.');
-    expect(fail('heel-flick', doing('D,U'))).toMatchObject({ performed: null, tip: 'The stick went back, then forward.' });
+    expect(fail('heel-flick', doing('D,U'))).toMatchObject({ performed: 'sk-simple-rainbow', tip: 'The stick went back, then forward.' });
+    expect(fail('heel-flick', doing('D,D'))).toMatchObject({ performed: null, tip: 'The stick went back, then back.' });
   });
   it('turns with the player', () => {
     // Running right, forward is right: the up-screen version of a heel flick is wrong.
     expect(fail('heel-flick', performMove(get('heel-flick'), 'up'), 'right').tip).toBe('The stick went left, then right.');
     expect(read(get('heel-flick'), [{ ms: 50, right: { x: 1, y: 0 } }, { ms: 30 }, { ms: 50, right: { x: -1, y: 0 } }, { ms: 50 }], 'right')).toMatchObject({ ok: true });
+  });
+  it('sends you out on the side the move is named after, except the cuts, which are named after the roll', () => {
+    expect([get('body-feint-left').code, get('body-feint-right').code]).toEqual(['R', 'L']);
+    expect([get('cut-left').code, get('cut-right').code]).toEqual(['L_,lR', 'R_,lL']);
   });
   it('waits while nothing happens', () => { expect(read(get('elastico'), [{ ms: 3000, left: { x: 0, y: -1 } }])).toBeNull(); });
   it('opens the easiest essentials first', () => {

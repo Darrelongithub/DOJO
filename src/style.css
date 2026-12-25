@@ -290,3 +290,20 @@ textarea { resize: vertical; }
 .review .row { margin-top: 6px; }
 .struck p { text-decoration: line-through; color: var(--dim); }
 @media (max-width: 1000px) { .coachpage, .maps.even { grid-template-columns: minmax(0, 1fr); } .todaypage .starts { width: auto; } }
+.library { display: grid; gap: 14px; align-content: start; }
+.shelves { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; }
+.shelves .primary { margin-left: auto; }
+.entries { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.entry { display: grid; grid-template-columns: 1fr auto; gap: 8px 16px; align-content: start; align-items: center; padding: 12px 16px; border-radius: 8px; background: var(--turf-2); }
+.entry .title { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; font-size: 24px; }
+.entry .title .dim { margin-left: auto; font-size: 18px; }
+.entry p { grid-column: 1 / -1; font-size: 18px; }
+.entry button { grid-column: 2; grid-row: 2; }
+.entry .prompt.move { justify-content: flex-start; gap: 8px; font-size: 20px; }
+.entry .stick { gap: 0; }
+.entry .stick svg { width: 58px; height: 58px; }
+.entry .stick .note { font-size: 15px; }
+.tag { padding: 1px 8px; border: 1px solid var(--line); border-radius: 5px; color: var(--dim); font-size: 16px; font-weight: 600; }
+.tag.fresh { border-color: var(--volt); color: var(--volt); }
+.tag.doubt { border-color: var(--miss); color: var(--miss); }
+@media (max-width: 1000px) { .entries { grid-template-columns: minmax(0, 1fr); } }

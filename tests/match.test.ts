@@ -65,6 +65,13 @@ describe('match engine', () => {
     expect(play(late, 10).some((x) => x.type === 'skill' && !x.worked)).toBe(true);
     expect(late.owner).not.toBe(late.me);
   });
+  it('a cut leaves on the other side from the roll it is named after', () => {
+    for (const [id, side] of [['sk-cut-left', 1], ['sk-cut-right', -1], ['sk-body-feint-left', -1]] as const) {
+      const g = scene([{ team: 0, pos: { x: 0, y: 0 }, role: 'user' }], { x: 0.5, y: 0 });
+      g.skill(id);
+      expect(Math.sign(g.me.vel.y), id).toBe(side);
+    }
+  });
   it('stops falling for a skill you keep repeating', () => {
     const g = scene([{ team: 0, pos: { x: 0, y: 0 }, role: 'user' }, { team: 1, pos: { x: 2.5, y: 0 }, role: 'static' }], { x: 0.5, y: 0 }, { known: { ...noHabits(), skills: { 'sk-roulette-left': 20 } } });
     g.skill('sk-roulette-left');

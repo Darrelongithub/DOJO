@@ -30,7 +30,7 @@ import { drillById } from './config/drills';
 import type { Attempt } from './contracts/attempt';
 import type { SKILL_AREAS } from './contracts/drill';
 import { Sound } from './ui/sound';
-import { moveById } from './config/moves';
+import { libraryById } from './config/library';
 import { TrainScreen } from './ui/train';
 import { ReactionTest } from './ui/reaction';
 import { openWizard } from './ui/wizard';
@@ -63,7 +63,7 @@ function save(change: Parameters<SettingsStore['update']>[0]): void {
   if (!store.update(change)) toast('Chrome is blocking storage, so this will be lost on refresh.');
 }
 function actionById(id: string): ActionDef | undefined { return store.preset.actions.find((a) => a.id === id); }
-function nameOf(id: string): string { return actionById(id)?.name ?? moveById.get(id)?.name ?? id; }
+function nameOf(id: string): string { return actionById(id)?.name ?? libraryById.get(id)?.name ?? id; }
 
 // ---------- frame ----------
 const status = h('p', { class: 'status', role: 'status' });

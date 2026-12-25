@@ -1,5 +1,6 @@
 import type { ActionDef, Context, ControlPreset, NearMissReason } from '../contracts/input';
 import type { Attempt } from '../contracts/attempt';
+import type { LibraryMove } from '../config/library';
 import type { Move } from '../config/moves';
 
 export const FORGE = 'combo-forge';
@@ -53,11 +54,24 @@ export function buildSkills(preset: ControlPreset, baseMs: number): Skill[] {
 
 /** Skill moves in the same shape, so they get the same targets, reviews and pressure. The game decides nothing here: times are our starting guess. */
 export function buildMoves(moves: readonly Move[], baseMs: number): Skill[] {
+  return moves.map((m) => moveSkill(m, baseMs + stickMs(m.code, m.mods.length)));
+}
+function stickMs(code: string, mods: number): number {
+  const parts = code.replace('O', 'URDLU').split(',');
+  const sweeps = parts.reduce((n, p) => n + p.replace(/[l_]/g, '').length - 1, 0);
+  return (parts.length - 1) * 200 + sweeps * 130 + (code.includes('_') ? 200 : 0) + (mods ? 120 : 0);
+}
+const moveSkill = (m: { id: string; name: string }, targetMs: number): Skill => ({ action: { id: m.id, name: m.name, context: 'attack', binding: { type: 'rightStick' }, power: false }, needs: [], targetMs });
+
+/** The whole catalogue. A guided move keeps its id and its target, so progress counts in both places. */
+export function buildLibrary(moves: readonly LibraryMove[], baseMs: number): Skill[] {
   return moves.map((m) => {
-    const parts = m.code.split(',');
-    const sweeps = parts.reduce((n, p) => n + p.replace(/[l_]/g, '').length - 1, 0);
-    const targetMs = baseMs + (parts.length - 1) * 200 + sweeps * 130 + (m.code.includes('_') ? 200 : 0) + (m.mods.length ? 120 : 0);
-    return { action: { id: m.id, name: m.name, context: 'attack', binding: { type: 'rightStick' }, power: false }, needs: [], targetMs };
+    const w = m.ways[0];
+    const extra = !w ? 0 : w.kind === 'stick' ? stickMs(w.codes[0] ?? '', w.mods.length)
+      : w.kind === 'fake' ? 250 + (w.mods.length ? 120 : 0) + (w.aim ? 100 : 0)
+      : w.kind === 'click' ? w.times * 100 + (w.mods.length ? 120 : 0) + (w.pull ? 150 : 0)
+      : w.kind === 'shoulders' ? 250 : 350;
+    return moveSkill(m, baseMs + extra);
   });
 }
 

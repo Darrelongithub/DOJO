@@ -12,12 +12,13 @@ About 45 minutes. Stop at the first thing that feels wrong and write it down.
 4. **Cable.** Pull it out mid-press, plug it back in. Nothing may stay stuck.
 5. **Feel.** Pitch tab, five minutes. Is moving fun? Do shots go where you meant? If not, open Tune the feel.
 6. **Placement.** Today tab, Find my level. Did it put you roughly where you belong?
-7. **Session.** Start a 10 minute session. Are drills too hard, too soft, or about right? Name the ones that are not.
-8. **Match and boss.** One 5 a side match at level 3, then The Thief.
-9. **Refresh the page.** Your numbers must still be there. Then Settings, Back up.
-10. **AI coach, optional.** Copy `.env.example` to `.env`, add a free Groq key, Coach tab, Debrief my last training.
-11. **Film, optional.** Add a free Gemini key, open a 10 second clip in Real game, press Review this. Check each time it gives you.
-12. **Match night.** Real game tab: get tasks before you go, log the match after. In the game, compare the moves with FC 27's own skill moves list.
+7. **Skill library.** Hands, Skills, All 110 moves. Drill Heel chop left (buttons), Ball hop (R3) and Around the world (full circle). Does DOJO accept what feels right?
+8. **Session.** Start a 10 minute session. Are drills too hard, too soft, or about right? Name the ones that are not.
+9. **Match and boss.** One 5 a side match at level 3, then The Thief.
+10. **Refresh the page.** Your numbers must still be there. Then Settings, Back up.
+11. **AI coach, optional.** Copy `.env.example` to `.env`, add a free Groq key, Coach tab, Debrief my last training.
+12. **Film, optional.** Add a free Gemini key, open a 10 second clip in Real game, press Review this. Check each time it gives you.
+13. **Match night.** Real game tab: get tasks before you go, log the match after. In the game, open the skill moves list and check the Stepover combo first: it is the one input nobody agrees on.
 
 ## What is built
 
@@ -25,7 +26,7 @@ About 45 minutes. Stop at the first thing that feels wrong and write it down.
 |---|---|
 | 1 Controller | Pad tab: live view, checklist, reactions. Remap wizard, deadzone, keyboard fallback, fake pad |
 | 2 Feel | Pitch tab, every number on a slider |
-| 3 Hands | Hands tab: combos, chains, pressure, power by feel, 22 skill moves, skill then finish |
+| 3 Hands | Hands tab: combos, chains, pressure, power by feel, a guided path of 22 skill moves, a library of all 110, skill then finish |
 | 4 AI coach | Coach tab: debrief, chat, voice, weekly plan, drills it changes for you. Works from rules without a key |
 | 5 Film and journal | Real game tab: tasks, match journal, difficulty ladder, clip review, photo of the stats |
 | 6, 7 Curriculum | Drills tab: 31 drills in 8 areas. Decide tab: "What now?" and tactics. Match tab: pressure situations |
@@ -73,15 +74,19 @@ The full list with reasons is on the Progress tab. The main ones: EA's animation
 
 ## Skill moves
 
-22 moves in `src/config/moves.ts`: 12 essentials (left and right counted apart, so a weak side shows up) and 10 spicy. Inputs were compared across [fifplay](https://www.fifplay.com/fc-27-skill-moves/), [keymap](https://keymap.io/controls/ea-sports-fc-27/skill-moves/), [FIFA U Team](https://fifauteam.com/fc-27-skill-moves/) and [RealSport101](https://realsport101.com/article/fc-27-skill-moves-guide-new-skills-meta-techniques) on 25 Dec 2026. No official EA list was found. Where they differ:
+**Guided path:** 22 moves in `src/config/moves.ts`, 12 essentials (left and right counted apart, so a weak side shows up) and 10 spicy. **Library:** all 110 in `src/config/library.ts`, by stars, with 9 juggling tricks. Every one can be drilled. Progress is shared between the two.
 
-- **Simple rainbow:** back, forward, forward on two sites; back, forward on the other two. DOJO teaches the longer one.
-- **Ball roll cut:** the sites disagree on which one is called left, so DOJO names it by what your hands do.
-- **Body feint:** one site has left and right swapped and one lists the same input for both. DOJO uses flick left for left.
-- **Stop and turn:** "while running" on two sites, "while standing" on one.
+**Source.** [pcgames.de](https://www.pcgames.de/EA-Sports-FC-27-Spiel-78781/Tipps/Spezialbewegungen-Tricks-5-Sterne-Spieler-Uebersicht-1554443/) photographed the list inside FC 27 on 21 September 2026 (Xbox, German). DOJO follows those photos for inputs and stars, translated to PS4 buttons, and takes English names from the guides. They were compared with [fifplay](https://www.fifplay.com/fc-27-skill-moves/), [keymap](https://keymap.io/controls/ea-sports-fc-27/skill-moves/), [FIFA U Team](https://fifauteam.com/fc-27-skill-moves/) and [RealSport101](https://realsport101.com/article/fc-27-skill-moves-guide-new-skills-meta-techniques) on 25 December 2026. Where a guide disagrees, the game's list wins, not the majority, and the library says so on that move.
 
-Which moves count as essential, and the "when to use it" lines, are our judgement, based partly on those guides. The 200 ms line between a flick and a hold is our guess.
-A move you know comes running up, left or right, because the stick follows the way your player faces.
+**Fixed in the guided path** after seeing the photos: body feint left and right were swapped, the simple rainbow is back then forward, roulettes sweep three quarters of the way round, and the ball roll cuts carry the game's names (after the roll, not the cut).
+
+**Unconfirmed:** Stepover combo. The game says "stick forward + direction" without saying which stick. DOJO checks only the flick.
+
+**New in 27:** Kneeling header, Ball roll spin, Fake turn and Stepover combo. Another group is missing from the [FC 26 launch list](https://www.pcgames.de/EA-Sports-FC-26-Spiel-75277/Tipps/Skills-Spezialbewegungen-5-Sterne-Skiller-FIFA-1482707/), but guides disagree on whether FC 27 or an FC 26 update brought them, so they are marked "After FC 26 launch".
+
+**Could not be read:** Red Bull, games.gg, Driffle and Dot Esports refuse automated readers. No YouTube or TikTok video was watched. The photos are from launch; keymap says no input has changed since (checked up to 22 December 2026).
+
+**Limits.** Many moves share an input, and the game picks one by stars and movement. DOJO names the twins but cannot tell them apart. The pitch and matches still recognise only the 22 guided moves. The 200 ms line between a flick and a hold, the time allowed between Square and Cross, and which moves are essential are our judgement. A move you know comes running up, left or right, because the stick follows the way your player faces.
 
 ## Differences from DOJO.md
 

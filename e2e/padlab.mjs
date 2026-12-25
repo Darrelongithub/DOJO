@@ -4,10 +4,12 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { build, preview } from 'vite';
 import { CLASSIC } from '../src/config/controls-classic.ts';
-import { MOVES } from '../src/config/moves.ts';
-// Node cannot follow the app's extensionless imports, so bundle this one file in memory
-const built = await build({ configFile: false, logLevel: 'error', build: { write: false, minify: false, lib: { entry: 'src/input/script.ts', formats: ['es'] } } });
-const { performMove } = await import(`data:text/javascript;base64,${Buffer.from([built].flat()[0].output[0].code).toString('base64')}`);
+// Node cannot follow the app's extensionless imports, so bundle these files in memory
+const load = async (entry) => {
+  const built = await build({ configFile: false, logLevel: 'error', build: { write: false, minify: false, lib: { entry, formats: ['es'] } } });
+  return import(`data:text/javascript;base64,${Buffer.from([built].flat()[0].output[0].code).toString('base64')}`);
+};
+const [{ performMove, performWay }, { LIBRARY }] = await Promise.all([load('src/input/script.ts'), load('src/config/library.ts')]);
 
 const { chromium } = createRequire(import.meta.url)('playwright');
 const shots = process.argv[2];
@@ -298,7 +300,7 @@ const skills = async () => {
   const doMove = async (wrong = false) => {
     const name = await page.locator('.ask').evaluate((el) => (el.querySelector('span') ?? el).textContent);
     const way = /up|right|left/.exec(await page.locator('.facing').textContent())[0];
-    const m = MOVES.find((x) => x.name === name);
+    const m = LIBRARY.find((x) => x.name === name);
     // The page plays the whole gesture itself: driving 12 ms steps from out here would be too jerky
     await page.evaluate(({ segments, NAMES }) => new Promise((done) => {
       const t0 = performance.now(); const pad = window.testPad;
@@ -308,7 +310,7 @@ const skills = async () => {
         pad.axes = [s?.left?.x ?? 0, s?.left?.y ?? 0, s?.right?.x ?? 0, s?.right?.y ?? 0];
         if (!s) { window.clearInterval(timer); done(); }
       }, 2);
-    }), { NAMES, segments: wrong ? performMove({ mods: [], code: 'D,D,D' }, way) : performMove(m, way) });
+    }), { NAMES, segments: wrong ? performMove({ mods: [], code: 'D,D,D' }, way) : performWay(m.ways[0], way) });
   };
   await page.getByRole('button', { name: 'Essentials', exact: true }).click();
   for (let i = 0; i < 20; i++) {
@@ -331,6 +333,27 @@ const skills = async () => {
     if (i === 0) await shot('27-finish');
     await doMove(); await bot(page, set)(CLASSIC.actions.find((x) => x.name === then && x.context === 'attack').binding);
     await page.locator('[data-result=good], [data-result=slow]').waitFor();
+  }
+  // Every move: browse the shelves, drill one, then a whole shelf
+  await page.getByRole('button', { name: 'Stop' }).click(); await page.getByRole('button', { name: 'All 110 moves' }).click();
+  for (const [shelf, n] of [['1★', 8], ['2★', 15], ['3★', 13], ['4★', 35], ['5★', 30], ['Juggling', 9], ['New', LIBRARY.filter((m) => m.since).length]]) {
+    await page.getByRole('button', { name: shelf, exact: true }).click(); await see(`Drill all ${n}`);
+    assert.equal(await page.locator('.entry').count(), n, shelf); await wide(page, `library ${shelf}`); await shot(`28-library-${shelf}`);
+  }
+  await page.getByRole('button', { name: '3★', exact: true }).click(); await page.getByRole('button', { name: 'Drill Heel chop left' }).click();
+  for (let i = 0; i < 10; i++) {
+    await page.getByText(`${i + 1} of 10`, { exact: true }).waitFor({ timeout: 6000 }); await page.waitForTimeout(60);
+    if (i === 1) {
+      const box = await page.evaluate(() => [document.documentElement.scrollHeight, window.innerHeight]);
+      assert.ok(box[0] <= box[1], `library drill scrolls: ${box}`); await shot('29-library-drill');
+    }
+    await doMove(); await page.locator('[data-result=good], [data-result=slow]').waitFor();
+  }
+  await see('10 of 10'); await page.getByRole('button', { name: 'Back' }).click(); await see('100% of');
+  await page.getByRole('button', { name: 'New', exact: true }).click(); await page.getByRole('button', { name: /^Drill all/ }).click();
+  for (let i = 0; i < 6; i++) {
+    await page.getByText(`${i + 1} of 20`, { exact: true }).waitFor({ timeout: 6000 }); await page.waitForTimeout(60);
+    await doMove(); await page.locator('[data-result=good], [data-result=slow]').waitFor();
   }
   await page.close();
 };

@@ -25,15 +25,22 @@ const near = (v: Vec): Side => (Math.abs(v.x) > Math.abs(v.y) ? (v.x > 0 ? 'R' :
 const axis = (v: Vec): Side | null => (Math.max(Math.abs(v.x), Math.abs(v.y)) >= 0.82 * Math.hypot(v.x, v.y) ? near(v) : null);
 
 interface Trip { path: string; start: number; end: number | null; held: boolean; peak: Vec }
+/** What the reader needs to know about a move. */
+export type Asked = Pick<Move, 'code' | 'mods'>;
 export type Outcome = { ok: true; t: number } | { ok: false; t: number; performed: string | null; tip: string };
 
+/** A full circle rarely starts on an axis, so passing all four sides one way round is enough. */
+const oneWay = (path: string): boolean => {
+  const steps = [...path].slice(1).map((c, i) => ('URDL'.indexOf(c) - 'URDL'.indexOf(path[i] ?? '') + 4) % 4);
+  return steps.every((x) => x === 1) || steps.every((x) => x === 3);
+};
 const text = (p: Trip): string => p.path + (p.held && p.path.length === 1 ? '_' : '');
 const SAY: Record<string, string> = { U: 'forward', R: 'right', D: 'back', L: 'left' };
-const names = (mods: MoveMod[]): string => mods.map((m) => m.toUpperCase()).join(' + ');
+export const names = (mods: MoveMod[]): string => mods.map((m) => m.toUpperCase()).join(' + ');
 
 /** Watches both sticks for one asked-for skill move and says exactly how it went wrong. */
 export class MoveReader {
-  private want: Move | null = null;
+  private want: Asked | null = null;
   private quarters = 0;
   private trips: Trip[] = [];
   private open: Trip | null = null;
@@ -42,7 +49,7 @@ export class MoveReader {
   private lastAt = 0;
 
   /** `facing` may also be quarter turns clockwise from up the screen, for a player running any way. */
-  begin(move: Move, facing: Facing | number): void {
+  begin(move: Asked, facing: Facing | number): void {
     this.want = move; this.quarters = typeof facing === 'number' ? facing : TURNS[facing]; this.trips = []; this.open = null; this.left = undefined; this.mods.clear();
   }
 
@@ -89,17 +96,18 @@ export class MoveReader {
     if (before === undefined || !now || now === before || now === 'U') return;
     const last = this.trips.at(-1);
     const afterHold = last?.held === true && last.end !== null && t - last.end <= HOLD_GAP_MS;
-    const dragging = now === 'D' && ((held.has('l1') && held.has('r1')) || this.want?.code.startsWith('l') === true);
+    const dragging = this.want?.code.startsWith('l') === true || (now === 'D' && held.has('l1') && held.has('r1'));
     if (!this.open && !afterHold && !dragging) return;
     this.trips.push({ path: `l${now}`, start: t, end: t, held: false, peak: v });
     this.lastAt = t;
   }
 
-  private judge(t: number, want: Move, first: Trip): Outcome | null {
+  private judge(t: number, want: Asked, first: Trip): Outcome | null {
     const parts = want.code.split(',');
-    const done = this.trips.map(text).join(',') === want.code;
+    const fits = (p: Trip, part: string): boolean => (part === 'O' ? p.path.length >= (p === this.open ? 5 : 4) && oneWay(p.path) : text(p) === part);
+    const done = this.trips.length === parts.length && this.trips.every((p, i) => fits(p, parts[i] ?? ''));
     const last = parts.at(-1) ?? '';
-    const flick = last.length === 1;
+    const flick = last.length === 1 && last !== 'O';
     if (done && !(flick && this.open)) {
       // Let the shoulder button's grace run out before deciding it is missing.
       if (!want.mods.every((m) => this.mods.has(m)) && t - first.start <= MOD_GRACE_MS) return null;
@@ -108,7 +116,8 @@ export class MoveReader {
     }
     const possible = this.trips.length <= parts.length && this.trips.every((p, i) => {
       const part = parts[i] ?? '';
-      if (p !== this.open) return text(p) === part;
+      if (p !== this.open) return fits(p, part);
+      if (part === 'O') return oneWay(p.path);
       return part.replace('_', '').startsWith(p.path) && !(p.held && part.length === 1);
     });
     const quiet = this.open ? 0 : t - this.lastAt;
@@ -117,14 +126,15 @@ export class MoveReader {
     return null;
   }
 
-  private fail(t: number, want: Move): Outcome {
+  private fail(t: number, want: Asked): Outcome {
     const did = this.trips.map(text).join(',');
     const same = (m: Move): boolean => m.code === did && m.mods.length === this.mods.size && m.mods.every((x) => this.mods.has(x));
     return { ok: false, t, performed: MOVES.find(same)?.id ?? null, tip: this.tip(want, did) };
   }
 
-  private tip(want: Move, did: string): string {
+  private tip(want: Asked, did: string): string {
     const missing = want.mods.filter((m) => !this.mods.has(m));
+    if (want.code.startsWith('O')) return missing.length ? `Hold ${names(missing)} before you move the stick.` : this.trips.some((p) => p.path.length > 3) ? 'You stopped halfway.' : 'Go all the way round the edge.';
     if (did === want.code) return missing.length ? `Hold ${names(missing)} before you move the stick.` : `Let go of ${names([...this.mods].filter((m) => !want.mods.includes(m)))}.`;
     const flat = (s: string): string => s.replace(/[_,]/g, '');
     if (flat(did) === flat(want.code)) {

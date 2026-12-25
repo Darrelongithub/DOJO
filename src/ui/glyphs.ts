@@ -1,5 +1,6 @@
 import type { Binding, Button } from '../contracts/input';
-import type { Facing, Move } from '../config/moves';
+import type { Aim, LibraryMove, Way } from '../config/library';
+import type { Facing, MoveMod } from '../config/moves';
 import { TURNS } from '../input/moves';
 import { h, s } from './dom';
 
@@ -37,9 +38,10 @@ export function prompt(b: Binding): HTMLElement {
   return h('span', { class: 'prompt' }, ...parts);
 }
 
-const DEG: Record<string, number> = { U: -90, R: 0, D: 90, L: 180 };
+/** 7 and 9 are the corners forward and left, forward and right. */
+const DEG: Record<string, number> = { U: -90, R: 0, D: 90, L: 180, 7: -135, 9: -45 };
 /** One stick, seen from above. A line is a flick, a line ending in a dot is a hold, a curve is a sweep round the edge. */
-function stick(part: string, quarters: number): HTMLElement {
+function stick(part: string, quarters: number, says?: string): HTMLElement {
   const isLeft = part.startsWith('l');
   const hold = part.endsWith('_');
   const sides = [...part.replace(/[l_]/g, '')];
@@ -62,12 +64,27 @@ function stick(part: string, quarters: number): HTMLElement {
     s('circle', { class: 'rim', cx: 50, cy: 50, r: 46 }),
     s('path', { d: `M${pts.map((p) => p.map((n) => n.toFixed(1)).join(' ')).join('L')}` }),
     hold ? s('circle', { class: 'dot', cx: end[0], cy: end[1], r: 9 }) : s('path', { d: `M${wing(0.6)}L${end[0]} ${end[1]}L${wing(-0.6)}` })),
-  h('span', { class: 'note' }, `${isLeft ? 'left stick' : 'right stick'}${hold ? ', hold' : sides.length > 1 ? ', sweep' : ', flick'}`));
+  h('span', { class: 'note' }, says ?? `${isLeft ? 'left stick' : 'right stick'}${hold ? ', hold' : sides.length > 1 ? ', sweep' : ', flick'}`));
 }
 
-export function movePrompt(m: Move, facing: Facing): HTMLElement {
-  const parts = m.code.split(',');
-  return h('span', { class: 'prompt move' },
-    ...(m.mods.length ? [h('span', { class: 'note' }, 'hold'), ...m.mods.map(glyph)] : []),
-    ...parts.flatMap((p, i) => (i ? [h('span', { class: 'note' }, 'then'), stick(p, TURNS[facing])] : [stick(p, TURNS[facing])])));
+const AIMS: Record<Exclude<Aim, 'any'>, string> = { U: 'lU', R: 'lR', D: 'lD', L: 'lL', UL: 'l7', UR: 'l9', back: 'lD' };
+function wayParts(w: Way, facing: Facing): Node[] {
+  const note = (t: string): HTMLElement => h('span', { class: 'note' }, t);
+  const q = TURNS[facing];
+  const holding = (m: MoveMod[]): Node[] => (m.length ? [note('hold'), ...m.flatMap((b) => [glyph(b), note('+')])] : []);
+  switch (w.kind) {
+    case 'stick': {
+      if (w.codes.length > 2) return [...holding(w.mods), note('right stick, flick any way')];
+      return [...holding(w.mods), ...w.codes.flatMap((code, k) => [...(k ? [note('or')] : []), ...code.split(',').flatMap((p, i) =>
+        [...(i ? [note('then')] : []), p === 'O' ? stick('URDLU', q, 'right stick, full circle') : stick(p, q)])])];
+    }
+    case 'fake': return [...holding(w.mods), glyph('square'), note('or'), glyph('circle'), note('then'), glyph('cross'),
+      ...(!w.aim ? [] : w.aim === 'any' ? [note('+ left stick, any way')] : [note('+'), stick(AIMS[w.aim], q, w.aim === 'back' ? 'left stick, back' : 'left stick')])];
+    case 'click': return [...holding(w.mods), ...(w.pull ? [stick('lD_', q)] : []), glyph('r3'), note(w.times === 2 ? 'press the stick in, twice' : 'press the stick in')];
+    case 'shoulders': return w.tap ? [note('hold'), glyph(w.hold), note('tap'), glyph(w.then)] : [note('hold'), glyph(w.hold), note('+'), glyph(w.then)];
+    case 'push': return [stick('lU_', q)];
+  }
+}
+export function movePrompt(m: Pick<LibraryMove, 'ways'>, facing: Facing): HTMLElement {
+  return h('span', { class: 'prompt move' }, ...m.ways.flatMap((w, i) => [...(i ? [h('span', { class: 'note' }, 'or')] : []), ...wayParts(w, facing)]));
 }

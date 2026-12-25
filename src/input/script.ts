@@ -1,4 +1,5 @@
 import { BUTTONS } from '../contracts/input';
+import type { Aim, Way } from '../config/library';
 import type { Facing, Move } from '../config/moves';
 import { TURNS, turn } from './moves';
 import type { Binding, Button, PadFrame, Vec } from '../contracts/input';
@@ -35,7 +36,7 @@ export function performMove(m: Pick<Move, 'mods' | 'code'>, facing: Facing = 'up
   const aim = (c: string): Vec => turn(AIM[c] ?? CENTRE, TURNS[facing]);
   const down: Button[] = [...m.mods];
   const out: Segment[] = [{ ms: 60 }, { ms: 60, down }];
-  for (const part of m.code.split(',')) {
+  for (const part of m.code.replace('O', 'URDLU').split(',')) {
     if (part.startsWith('l')) { out.push({ ms: 80, down, left: aim(part.slice(1)) }); continue; }
     const sides = [...part.replace('_', '')];
     out.push({ ms: part.endsWith('_') ? 240 : sides.length > 1 ? 16 : 60, down, right: aim(sides[0] ?? 'U') });
@@ -49,6 +50,28 @@ export function performMove(m: Pick<Move, 'mods' | 'code'>, facing: Facing = 'up
     out.push({ ms: 40, down });
   }
   return [...out, { ms: 60 }];
+}
+
+const CORNER = Math.SQRT1_2;
+const AIMS: Record<Aim, Vec> = { U: { x: 0, y: -1 }, R: RIGHT, D: { x: 0, y: 1 }, L: { x: -1, y: 0 }, UL: { x: -CORNER, y: -CORNER }, UR: { x: CORNER, y: -CORNER }, any: RIGHT, back: { x: 0, y: 1 } };
+/** Clean input for one way of doing a library move. `side` picks between alternatives. */
+export function performWay(w: Way, facing: Facing = 'up', side = 0): Segment[] {
+  const rest = { ms: 60 };
+  const aim = (a: Aim): Vec => turn(AIMS[a], TURNS[facing]);
+  switch (w.kind) {
+    case 'stick': return performMove({ code: w.codes[side] ?? '', mods: w.mods }, facing);
+    case 'fake': {
+      const left = w.aim ? aim(w.aim) : CENTRE;
+      return [rest, { ms: 60, down: w.mods }, { ms: 80, down: [...w.mods, side ? 'circle' : 'square'] }, { ms: 40, down: w.mods, left }, { ms: 80, down: [...w.mods, 'cross'], left }, rest];
+    }
+    case 'click': {
+      const left = w.pull ? aim('D') : CENTRE;
+      const click: Segment[] = [{ ms: 60, down: [...w.mods, 'r3'], left }, { ms: 80, down: w.mods, left }];
+      return [rest, { ms: 60, down: w.mods, left }, ...click, ...(w.times === 2 ? click : []), rest];
+    }
+    case 'shoulders': return [rest, { ms: 60, down: [w.hold] }, { ms: w.tap ? 100 : 260, down: [w.hold, w.then] }, { ms: 60, down: [w.hold] }, rest];
+    case 'push': return [rest, { ms: 360, left: aim('U') }, rest];
+  }
 }
 
 /** Full circle of the right stick. */
